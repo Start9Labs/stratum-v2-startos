@@ -37,7 +37,7 @@ The **Stratum Server** health check turns green once the upstream connection is 
 
 ### Configure
 
-Run **Configure** again at any time to switch modes or change connection details. The service picks up the new settings and reconnects.
+Run **Configure** again at any time to switch modes or change connection details. The service picks up the new settings and reconnects. If you added failover pools directly in the configuration files, switching to a sovereign mode removes Translator Proxy fallbacks, and switching to Solo removes Job Declarator Client fallbacks.
 
 ## Limitations
 

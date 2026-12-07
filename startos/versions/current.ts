@@ -1,21 +1,108 @@
-import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
+import { FileHelper, IMPOSSIBLE, VersionInfo, z } from '@start9labs/start-sdk'
+import { rm } from 'fs/promises'
+import {
+  configuredJdc,
+  configuredTranslator,
+  type Config,
+} from '../actions/configure'
+import { jdcToml } from '../fileModels/jdcToml'
+import { storeJson } from '../fileModels/storeJson'
+import { translatorToml } from '../fileModels/translatorToml'
+import { sdk } from '../sdk'
+
+// Before 0.9.2:3, only main/store.json is authoritative.
+const legacyShape = z.looseObject({
+  mode: z.enum(['pool', 'solo', 'jd-pool']).nullable().catch(null),
+  poolAddress: z.string().nullable().catch(null),
+  poolPort: z.number().nullable().catch(null),
+  poolAuthorityPubkey: z.string().nullable().catch(null),
+  jdsPort: z.number().catch(3334),
+  bitcoinNetwork: z
+    .enum(['mainnet', 'testnet4', 'signet', 'regtest'])
+    .catch('mainnet'),
+  coinbaseRewardAddress: z.string().nullable().catch(null),
+  jdcSignature: z.string().catch('StratumV2 on StartOS'),
+  username: z.string().nullable().catch(null),
+  minHashrateThs: z.number().catch(100),
+  sharesPerMinute: z.number().catch(6),
+  extranonce2Size: z.number().catch(4),
+  aggregateChannels: z.boolean().catch(false),
+})
+
+const legacyStore = FileHelper.json(
+  { base: sdk.volumes.main, subpath: 'store.json' },
+  legacyShape,
+)
+
+function legacyConfig(s: z.infer<typeof legacyShape>): Config | null {
+  if (!s.mode || !s.username) return null
+  const pool =
+    s.poolAddress && s.poolPort && s.poolAuthorityPubkey
+      ? {
+          poolAddress: s.poolAddress,
+          poolPort: s.poolPort,
+          poolAuthorityPubkey: s.poolAuthorityPubkey,
+        }
+      : null
+  const jd = s.coinbaseRewardAddress
+    ? {
+        bitcoinNetwork: s.bitcoinNetwork,
+        coinbaseRewardAddress: s.coinbaseRewardAddress,
+        jdcSignature: s.jdcSignature,
+      }
+    : null
+  const connection =
+    s.mode === 'pool'
+      ? pool && { selection: 'pool' as const, value: pool }
+      : s.mode === 'solo'
+        ? jd && { selection: 'solo' as const, value: jd }
+        : pool &&
+          jd && {
+            selection: 'jd-pool' as const,
+            value: { ...pool, jdsPort: s.jdsPort, ...jd },
+          }
+  if (!connection) return null
+  return {
+    connection,
+    username: s.username,
+    minHashrateThs: s.minHashrateThs,
+    sharesPerMinute: s.sharesPerMinute,
+    extranonce2Size: s.extranonce2Size,
+    aggregateChannels: s.aggregateChannels,
+  }
+}
 
 export const current = VersionInfo.of({
-  version: '0.9.2:2',
+  version: '0.9.2:3',
   releaseNotes: {
     en_US:
-      'Requires StartOS 0.4.2 or later. Configure now rejects a pool address, authority public key, reward address, username or coinbase signature that is not in the form Stratum V2 expects, and nothing entered there can change any other setting. If Configure flags a saved answer the next time you open it, correct it before saving.',
+      "Changes made directly to translator.toml or jdc.toml are now kept instead of being overwritten when the service starts. The Job Declaration Client's monitoring API is no longer reachable from other services on this server.",
     es_ES:
-      'Requiere StartOS 0.4.2 o posterior. Configurar ahora rechaza una dirección del pool, clave pública de autoridad, dirección de recompensa, nombre de usuario o firma de coinbase que no tenga la forma que espera Stratum V2, y nada de lo que se introduzca allí puede cambiar ningún otro ajuste. Si Configurar marca una respuesta guardada la próxima vez que lo abras, corrígela antes de guardar.',
+      'Los cambios hechos directamente en translator.toml o jdc.toml ahora se conservan en lugar de sobrescribirse al iniciar el servicio. La API de monitoreo del Cliente de Declaración de Trabajo ya no es accesible desde otros servicios de este servidor.',
     de_DE:
-      'Erfordert StartOS 0.4.2 oder neuer. Konfigurieren weist jetzt eine Pool-Adresse, einen Authority-Public-Key, eine Belohnungsadresse, einen Benutzernamen oder eine Coinbase-Signatur zurück, die nicht die von Stratum V2 erwartete Form haben, und nichts, was dort eingegeben wird, kann eine andere Einstellung ändern. Markiert Konfigurieren beim nächsten Öffnen eine gespeicherte Antwort, korrigiere sie vor dem Speichern.',
+      'Änderungen, die direkt an translator.toml oder jdc.toml vorgenommen werden, bleiben jetzt erhalten, statt beim Start des Dienstes überschrieben zu werden. Die Monitoring-API des Job-Declaration-Clients ist für andere Dienste auf diesem Server nicht mehr erreichbar.',
     pl_PL:
-      'Wymaga StartOS 0.4.2 lub nowszego. Konfiguruj odrzuca teraz adres puli, klucz publiczny autorytetu, adres nagrody, nazwę użytkownika lub podpis coinbase, które nie mają postaci oczekiwanej przez Stratum V2, a nic, co się tam wpisze, nie może zmienić żadnego innego ustawienia. Jeśli przy następnym otwarciu Konfiguruj oznaczy zapisaną odpowiedź, popraw ją przed zapisaniem.',
+      'Zmiany wprowadzone bezpośrednio w translator.toml lub jdc.toml są teraz zachowywane, zamiast być nadpisywane przy uruchomieniu usługi. API monitorowania Klienta Deklaracji Zadań nie jest już dostępne dla innych usług na tym serwerze.',
     fr_FR:
-      "Nécessite StartOS 0.4.2 ou une version ultérieure. Configurer refuse désormais une adresse de pool, une clé publique d'autorité, une adresse de récompense, un nom d'utilisateur ou une signature coinbase qui n'a pas la forme attendue par Stratum V2, et rien de ce qui y est saisi ne peut modifier un autre réglage. Si Configurer signale une réponse enregistrée la prochaine fois que vous l'ouvrez, corrigez-la avant d'enregistrer.",
+      "Les modifications apportées directement à translator.toml ou jdc.toml sont désormais conservées au lieu d'être écrasées au démarrage du service. L'API de supervision du Client de Déclaration de Travaux n'est plus accessible depuis les autres services de ce serveur.",
   },
   migrations: {
-    up: async ({ effects }) => {},
+    up: async ({ effects }) => {
+      const legacy = await legacyStore.read().once()
+      if (!legacy) return
+      const config = legacyConfig(legacy)
+      if (config) {
+        const c = config.connection
+        if (c.selection === 'pool') {
+          await rm(jdcToml.path, { force: true })
+        } else {
+          await jdcToml.write(effects, configuredJdc(config, c, null))
+        }
+        await translatorToml.write(effects, configuredTranslator(config, null))
+        await storeJson.merge(effects, { mode: c.selection })
+      }
+      await rm(legacyStore.path)
+    },
     down: IMPOSSIBLE,
   },
 })

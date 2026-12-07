@@ -1,17 +1,14 @@
 import { manifest as bitcoinManifest } from 'bitcoin-core-startos/startos/manifest'
 import { dependencies } from './dependencies'
+import { jdcToml } from './fileModels/jdcToml'
 import { storeJson } from './fileModels/storeJson'
 import { translatorToml } from './fileModels/translatorToml'
-import { jdcToml } from './fileModels/jdcToml'
-import { generateJdcToml, JdcConfig } from './jdcConfig'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
   bitcoindIpcMount,
   bitcoindSocketName,
-  generateTranslatorToml,
   ipcSocketLink,
-  jdcAuthorityPublicKey,
   jdcPort,
   stratumPort,
 } from './utils'
@@ -19,34 +16,15 @@ import {
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info('Starting Stratum V2!')
 
-  const store = await storeJson.read().const(effects)
-  if (!store?.mode || !store.username) {
+  // The apps read their own TOMLs from /data; reading them here restarts the
+  // daemons whenever Configure (or anything else) changes them.
+  const mode = await storeJson.read((s) => s.mode).const(effects)
+  const translator = await translatorToml.read().const(effects)
+  if (!mode || !translator?.upstreams.length) {
     throw new Error('Stratum V2 is not configured — run the Configure action.')
   }
 
-  const tuning = {
-    username: store.username,
-    minHashrateThs: store.minHashrateThs,
-    sharesPerMinute: store.sharesPerMinute,
-    extranonce2Size: store.extranonce2Size,
-    aggregateChannels: store.aggregateChannels,
-  }
-
-  if (store.mode === 'pool') {
-    if (!store.poolAddress || !store.poolPort || !store.poolAuthorityPubkey) {
-      throw new Error(
-        'Pool mode requires pool address, port, and authority key.',
-      )
-    }
-    await translatorToml.write(
-      effects,
-      generateTranslatorToml(tuning, {
-        address: store.poolAddress,
-        port: store.poolPort,
-        authorityPubkey: store.poolAuthorityPubkey,
-      }),
-    )
-
+  if (mode === 'pool') {
     const sub = sdk.SubContainer.of(
       effects,
       { imageId: 'sv2' },
@@ -78,56 +56,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
   }
 
-  // The JD Client and the translator share one subcontainer, and so one network
-  // namespace: the translator reaches the JD Client at 127.0.0.1.
-  if (!store.coinbaseRewardAddress) {
-    throw new Error('Job-declaration modes require a coinbase reward address.')
-  }
   await dependencies.check(effects).then((r) => r.throwIfNotSatisfied())
 
-  const jdcConfig: JdcConfig =
-    store.mode === 'jd-pool'
-      ? (() => {
-          if (
-            !store.poolAddress ||
-            !store.poolPort ||
-            !store.poolAuthorityPubkey
-          ) {
-            throw new Error(
-              'JD-with-pool mode requires pool address, port, and authority key.',
-            )
-          }
-          return {
-            kind: 'jd-pool',
-            username: store.username,
-            sharesPerMinute: store.sharesPerMinute,
-            jdcSignature: store.jdcSignature,
-            coinbaseRewardAddress: store.coinbaseRewardAddress,
-            network: store.bitcoinNetwork,
-            poolAuthorityPubkey: store.poolAuthorityPubkey,
-            poolAddress: store.poolAddress,
-            poolPort: store.poolPort,
-            jdsPort: store.jdsPort,
-          }
-        })()
-      : {
-          kind: 'solo',
-          username: store.username,
-          sharesPerMinute: store.sharesPerMinute,
-          jdcSignature: store.jdcSignature,
-          coinbaseRewardAddress: store.coinbaseRewardAddress,
-          network: store.bitcoinNetwork,
-        }
-
-  await jdcToml.write(effects, generateJdcToml(jdcConfig))
-  await translatorToml.write(
-    effects,
-    generateTranslatorToml(tuning, {
-      address: '127.0.0.1',
-      port: jdcPort,
-      authorityPubkey: jdcAuthorityPublicKey,
-    }),
-  )
+  const jdc = await jdcToml.read().const(effects)
+  if (!jdc?.coinbase_reward_script) {
+    throw new Error('Stratum V2 is not configured — run the Configure action.')
+  }
 
   const sub = sdk.SubContainer.of(
     effects,
@@ -149,7 +83,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'sv2-sub',
   )
 
-  const socketLink = ipcSocketLink(store.bitcoinNetwork)
+  const socketLink = ipcSocketLink(
+    jdc.template_provider_type.BitcoinCoreIpc.network,
+  )
 
   return sdk.Daemons.of(effects)
     .addOneshot('link-ipc-socket', {
