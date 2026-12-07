@@ -6,7 +6,6 @@ import {
   stratumPort,
   sv2Version,
   tomlNumber,
-  withEscapedTomlControls,
   workerHashrateExtension,
 } from '../utils'
 
@@ -49,9 +48,7 @@ const shape = z.looseObject({
   upstreams: z.array(upstreamShape).catch([]),
 })
 
-export const translatorToml = withEscapedTomlControls(
-  FileHelper.toml(
-    { base: sdk.volumes.main, subpath: 'translator.toml' },
-    shape,
-  ),
+export const translatorToml = FileHelper.toml(
+  { base: sdk.volumes.main, subpath: 'translator.toml' },
+  shape,
 )

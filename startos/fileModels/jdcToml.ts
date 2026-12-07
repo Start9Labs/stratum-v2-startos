@@ -11,7 +11,6 @@ import {
   jdcPort,
   sv2Version,
   tomlNumber,
-  withEscapedTomlControls,
   workerHashrateExtension,
 } from '../utils'
 
@@ -72,6 +71,7 @@ const shape = z.looseObject({
   ),
 })
 
-export const jdcToml = withEscapedTomlControls(
-  FileHelper.toml({ base: sdk.volumes.main, subpath: 'jdc.toml' }, shape),
+export const jdcToml = FileHelper.toml(
+  { base: sdk.volumes.main, subpath: 'jdc.toml' },
+  shape,
 )

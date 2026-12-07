@@ -76,15 +76,15 @@ export const current = VersionInfo.of({
   version: '0.9.2:3',
   releaseNotes: {
     en_US:
-      "Changes made directly to translator.toml or jdc.toml are now kept instead of being overwritten when the service starts. The Job Declaration Client's monitoring API is no longer reachable from other services on this server.",
+      "Requires StartOS 0.4.3 or later. Changes made directly to translator.toml or jdc.toml are now kept instead of being overwritten when the service starts. The Job Declaration Client's monitoring API is no longer reachable from other services on this server.",
     es_ES:
-      'Los cambios hechos directamente en translator.toml o jdc.toml ahora se conservan en lugar de sobrescribirse al iniciar el servicio. La API de monitoreo del Cliente de Declaración de Trabajo ya no es accesible desde otros servicios de este servidor.',
+      'Requiere StartOS 0.4.3 o posterior. Los cambios hechos directamente en translator.toml o jdc.toml ahora se conservan en lugar de sobrescribirse al iniciar el servicio. La API de monitoreo del Cliente de Declaración de Trabajo ya no es accesible desde otros servicios de este servidor.',
     de_DE:
-      'Änderungen, die direkt an translator.toml oder jdc.toml vorgenommen werden, bleiben jetzt erhalten, statt beim Start des Dienstes überschrieben zu werden. Die Monitoring-API des Job-Declaration-Clients ist für andere Dienste auf diesem Server nicht mehr erreichbar.',
+      'Erfordert StartOS 0.4.3 oder neuer. Änderungen, die direkt an translator.toml oder jdc.toml vorgenommen werden, bleiben jetzt erhalten, statt beim Start des Dienstes überschrieben zu werden. Die Monitoring-API des Job-Declaration-Clients ist für andere Dienste auf diesem Server nicht mehr erreichbar.',
     pl_PL:
-      'Zmiany wprowadzone bezpośrednio w translator.toml lub jdc.toml są teraz zachowywane, zamiast być nadpisywane przy uruchomieniu usługi. API monitorowania Klienta Deklaracji Zadań nie jest już dostępne dla innych usług na tym serwerze.',
+      'Wymaga StartOS 0.4.3 lub nowszego. Zmiany wprowadzone bezpośrednio w translator.toml lub jdc.toml są teraz zachowywane, zamiast być nadpisywane przy uruchomieniu usługi. API monitorowania Klienta Deklaracji Zadań nie jest już dostępne dla innych usług na tym serwerze.',
     fr_FR:
-      "Les modifications apportées directement à translator.toml ou jdc.toml sont désormais conservées au lieu d'être écrasées au démarrage du service. L'API de supervision du Client de Déclaration de Travaux n'est plus accessible depuis les autres services de ce serveur.",
+      "Nécessite StartOS 0.4.3 ou une version ultérieure. Les modifications apportées directement à translator.toml ou jdc.toml sont désormais conservées au lieu d'être écrasées au démarrage du service. L'API de supervision du Client de Déclaration de Travaux n'est plus accessible depuis les autres services de ce serveur.",
   },
   migrations: {
     up: async ({ effects }) => {

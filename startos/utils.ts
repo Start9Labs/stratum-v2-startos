@@ -1,4 +1,4 @@
-import { FileHelper, z } from '@start9labs/start-sdk'
+import { z } from '@start9labs/start-sdk'
 
 // Port the Translator Proxy listens on for SV1 miners (stratum+tcp).
 export const stratumPort = 34255
@@ -15,24 +15,6 @@ export const defaultSharesPerMinute = 6
 
 // TOML integers outside the safe number range parse as bigints.
 export const tomlNumber = z.union([z.number(), z.bigint().transform(Number)])
-
-// @iarna/toml escapes only the first residual control character per string.
-export function withEscapedTomlControls<A>(
-  model: FileHelper<A>,
-): FileHelper<A> {
-  return FileHelper.raw(
-    model.path,
-    (value) =>
-      model
-        .writeData(value)
-        .replace(
-          /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,
-          (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
-        ),
-    model.readData,
-    model.validate,
-  )
-}
 
 export const sv2Version = 2
 
