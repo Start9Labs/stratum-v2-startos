@@ -40,16 +40,16 @@ A single image carries both upstream binaries, so one build serves both daemons.
 | Architectures | x86_64, aarch64                                                                                          |
 | Entrypoint    | Not used — each daemon runs its binary directly with `-c <toml>`                                         |
 
-Subcontainers, one per mode:
+Subcontainers:
 
-- **`translator-sub`** — Pool mode. Runs `/app/translator_sv2` alone.
-- **`sv2-sub`** — Solo and Job Declaration with Pool. Runs `/app/jd_client_sv2` and `/app/translator_sv2` together; the translator reaches the JD Client on `127.0.0.1`. A `link-ipc-socket` oneshot runs first to place the symlink the JD Client's `data_dir` expects.
+- **`translator-sub`** — runs `/app/translator_sv2`, in every mode. It never mounts anything from Bitcoin.
+- **`jdc-sub`** — Solo and Job Declaration with Pool. The `link-ipc-socket` oneshot places the symlink the JD Client expects. Each `/app/jd_client_sv2` launch mounts Bitcoin's current IPC directory here and checks for the socket. The translator reaches the JD Client on `127.0.0.1` through the shared network namespace.
 
 Attach with `start-cli package attach stratum-v2 -n <subcontainer-name>`.
 
 ## Volume and Data Layout
 
-Two volumes: the apps' own files, and the package's state, which no daemon mounts. The Bitcoin IPC socket is mounted in from the dependency in the sovereign modes only.
+Two volumes: the apps' own files, and the package's state, which no daemon mounts. Bitcoin's IPC directory is mounted in from the dependency in the sovereign modes only.
 
 | Volume          | Mount point         | Purpose                                                                                                                                                                                                             |
 | --------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,17 +59,17 @@ Two volumes: the apps' own files, and the package's state, which no daemon mount
 
 ## File Models
 
-The apps' TOMLs are the configuration and are never rewritten on startup. Configure updates its own settings and restores the values the package's interfaces and daemon wiring depend on: listen addresses and ports, protocol versions, the JD Client's authority keypair, and IPC `data_dir`. Other valid settings survive, including unmodelled keys. Configure reserializes TOML, so it does not preserve comments or formatting.
+StartOS passes host settings as `TPROXY__*` and `JDC__*` environment variables (`translatorEnv` and `jdcEnv` in `startos/utils.ts`). They override listen and monitoring addresses, protocol versions, the JD Client's authority keypair, and its Bitcoin IPC variant, version, network, and `data_dir`. Within the `BitcoinCoreIpc` variant, `fee_threshold` and `min_interval` remain mining settings in `jdc.toml`. The TOMLs are never rewritten on startup. Configure updates its own fields there; other valid settings survive, including unmodelled keys. Configure reserializes TOML, so it does not preserve comments or formatting.
 
 - **`translator.toml`** (`main`) — the Translator Proxy's config. Configure sets the primary pool in Pool mode and retains any failover pools. In sovereign modes it sets the local JD Client as the only upstream. Configure also sets the username, hashrate estimate, shares per minute, extranonce2 size and channel aggregation.
-- **`jdc.toml`** (`main`) — the JD Client's config. Configure sets the JD mode, network, reward address, coinbase signature and, in Job Declaration with Pool, the primary pool and JDS. A separately set primary JDS address is kept until the primary pool hostname changes. Other pool/JDS pairs are kept in Job Declaration with Pool; Solo clears them. In Pool mode the file stays on disk, unused.
-- **`store.json`** (`startos`) — only the mining mode, which decides which daemons run and whether Bitcoin is a dependency.
+- **`jdc.toml`** (`main`) — the JD Client's config. Configure sets the JD mode, reward address, coinbase signature and, in Job Declaration with Pool, the primary pool and JDS. A separately set primary JDS address is kept until the primary pool hostname changes. Other pool/JDS pairs are kept in Job Declaration with Pool; Solo clears them. In Pool mode the file stays on disk, unused.
+- **`store.json`** (`startos`) — the mining mode, which decides which daemons run and whether Bitcoin is a dependency, and the Bitcoin network, which sets the JD Client's socket path and is passed to it in the environment.
 
 `main` watches the mode and the config files used by the running daemons. A TOML syntax error alone does not reload the service or stop it from picking up the next valid edit. Correct malformed TOML before opening Configure.
 
 ## Dependencies
 
-**`bitcoind`, optional and conditional — Bitcoin 31.0:12 or later.** Pool mode declares no dependency at all and runs standalone. Selecting Solo or Job Declaration with Pool makes the dependency appear: the JD Client builds block templates from your own node over its IPC socket, so the package requires Bitcoin running and healthy, mounts its IPC socket read-only, and blocks startup until both hold. It also raises a task on Bitcoin to turn IPC on. IPC is a Bitcoin Core feature; the declared version range admits only the flavors and versions that carry it.
+**`bitcoind`, optional and conditional — Bitcoin 31.0:12 or later.** Pool mode runs standalone. In Solo and Job Declaration with Pool, the JD Client builds block templates from Bitcoin over IPC. The **Bitcoin** health check reports unmet dependency requirements without stopping the service. The JD Client and translator wait for those requirements and the IPC socket before starting, and resume without a manual restart when Bitcoin returns. The declared version range admits only flavors and versions with IPC support.
 
 ## Network Access and Interfaces
 
@@ -86,27 +86,27 @@ The JD Client's downstream listener (34265) and its own monitoring API (9091) ar
 
 Nothing runs until the user has answered Configure, because there is no defensible default for a pool address or a payout address.
 
-Install raises a critical task pointing at Configure, which suspends the ordinary controls until it is answered. Running Configure writes the TOMLs and `store.json` and clears the task, at which point the service can start. In the sovereign modes the dependency's own task appears on Bitcoin's page and must be completed there before this service will start.
+Install raises a critical task pointing at Configure, which suspends the ordinary controls until it is answered. Running Configure writes the TOMLs and `store.json` and clears the task, at which point the service can start. In the sovereign modes the dependency's own task appears on Bitcoin's page; until it is completed and Bitcoin is ready, the service runs with its Bitcoin check failing and mines nothing.
 
 ## Actions
 
-One action, which is also the package's entire configuration surface.
-
-**Configure.** Run it to choose a mining mode, and again whenever pool details, payout address, or difficulty tuning change. It merges its answers into `translator.toml` (and `jdc.toml` in the sovereign modes) and records the mode in `store.json`; no daemon is touched directly. It refuses to save a text answer in the wrong form: the pool address must be a hostname or IP address without a port, the authority key 51 base58 characters, the reward address a Bitcoin address, the coinbase signature at most 32 printable ASCII characters, and the username at most 255 characters with no spaces, quotes or backslashes. It is idempotent and safe to repeat, returns immediately, and prefills from the TOMLs. Because `main` reads those files reactively, saving a change restarts the daemons, which drops connected miners for a few seconds while they reconnect. It is allowed in any service status and clears the install-time setup task.
+**Configure.** Run it to choose a mining mode, and again whenever pool details, payout address, or difficulty tuning change. It updates `translator.toml` (and `jdc.toml` in the sovereign modes) and stores the mode and Bitcoin network in `store.json`. It refuses to save a text answer in the wrong form: the pool address must be a hostname or IP address without a port, the authority key 51 base58 characters, the reward address a Bitcoin address, the coinbase signature at most 32 printable ASCII characters, and the username at most 255 characters with no spaces, quotes or backslashes. It prefills from both the TOMLs and `store.json`. Saving a change restarts the daemons and drops connected miners while they reconnect. It is allowed in any service status and clears the install-time setup task.
 
 ## Tasks
 
 The package raises one task of its own and one on its dependency.
 
 - **Configure this service** — raised once, on install, at `critical` severity, because the daemons cannot start without a pool or payout address. Cleared by running Configure. It does not return.
-- **Enable IPC on Bitcoin** — raised on the Bitcoin service's page, at `critical` severity, whenever the mode is Solo or Job Declaration with Pool and Bitcoin's IPC setting is off. Cleared by running Bitcoin's own IPC action. It returns if IPC is later switched back off, and disappears entirely if the mode is changed back to Pool.
+- **Enable IPC on Bitcoin** — an `important` task on Bitcoin's page when a sovereign mode is selected and IPC is off. It does not block Stratum V2 from starting. Enabling IPC clears the prompt; turning it off brings it back. It can be dismissed, but the Bitcoin health check raises it again while the service runs, since mining can't start without IPC. Pool mode hides it.
 
 ## Health Checks
 
-Both checks probe a listening port, so each answers "did this daemon get far enough to serve" rather than "is it mining".
+The daemon checks probe a listening port, so each answers "did this daemon get far enough to serve" rather than "is it mining".
+
+- **Bitcoin** (sovereign modes only) — fails, naming the step, until Bitcoin is installed in a supported version, running, healthy, and its IPC task is done. The JD Client waits on it.
 
 - **Stratum Server** (15s grace) — the Translator Proxy opens its downstream port only after an upstream connection succeeds, so a red check most often means the upstream is unreachable rather than that the translator crashed: check the pool address and authority key in Pool mode, or the Job Declaration Client check in the sovereign modes. The logs name the failing upstream directly.
-- **Job Declaration Client** (30s grace, sovereign modes only) — red means the JD Client is not yet listening, which in practice means it has not reached Bitcoin over IPC. Confirm Bitcoin is running with IPC enabled and on the same network the Configure action names; a network mismatch points the client at a socket path that does not exist.
+- **Job Declaration Client** (30s grace, sovereign modes only) — waits on the Bitcoin check and the socket-link oneshot. If Bitcoin passes but the client does not start, look at the logs for IPC mount or connection errors.
 
 The translator daemon requires the JD Client, so in the sovereign modes a red JD Client check holds the translator down rather than letting it fail against an absent upstream.
 
@@ -131,16 +131,16 @@ package_id: 'stratum-v2'
 image: Dockerfile # stratumv2/translator_sv2 + jd_client_sv2 binary
 architectures: [x86_64, aarch64]
 subcontainers:
-  - translator-sub # pool mode
-  - sv2-sub # solo and jd-pool modes
+  - translator-sub # every mode
+  - jdc-sub # solo and jd-pool modes
 volumes:
   main: /data
   startos: null # not mounted
 file_models:
   - translator.toml # main
   - jdc.toml # main
-  - store.json # startos, mode only
-startos_managed_env_vars: []
+  - store.json # startos, mode and network
+startos_managed_env_vars: [TPROXY__*, JDC__*] # host settings; override the TOMLs
 dependencies: [bitcoind] # only when mode is solo or jd-pool
 interfaces:
   stratum: { type: p2p, port: 34255 }
@@ -153,4 +153,5 @@ tasks:
 health_checks:
   - translator
   - jdc # sovereign modes only
+  - bitcoin # sovereign modes only
 ```

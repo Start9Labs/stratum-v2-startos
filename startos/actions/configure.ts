@@ -1,8 +1,4 @@
-import {
-  defaultBitcoinNetwork,
-  defaultJdcSignature,
-  jdcToml,
-} from '../fileModels/jdcToml'
+import { defaultJdcSignature, jdcToml } from '../fileModels/jdcToml'
 import { storeJson } from '../fileModels/storeJson'
 import {
   defaultAggregateChannels,
@@ -15,6 +11,7 @@ import { i18n } from '../i18n'
 import { requireConfigureReplayId } from '../init/taskRequireConfigure'
 import { sdk } from '../sdk'
 import {
+  defaultBitcoinNetwork,
   defaultSharesPerMinute,
   jdcAuthorityPublicKey,
   jdcHost,
@@ -222,7 +219,8 @@ type JdcConnection = Exclude<Config['connection'], { selection: 'pool' }>
 const unset = (v: string | undefined) => v || undefined
 
 async function readConfig() {
-  const mode = await storeJson.read((s) => s.mode).once()
+  const store = await storeJson.read().once()
+  const mode = store?.mode
   const translator = await translatorToml.read().once()
   const primary = translator?.upstreams[0]
   const difficulty = translator?.downstream_difficulty_config
@@ -252,7 +250,7 @@ async function readConfig() {
 
   const jdc = await jdcToml.read().once()
   const jd = {
-    bitcoinNetwork: jdc?.template_provider_type.BitcoinCoreIpc.network,
+    bitcoinNetwork: store?.bitcoinNetwork ?? undefined,
     coinbaseRewardAddress: unset(
       jdc?.coinbase_reward_script.match(/^addr\((.*)\)$/)?.[1],
     ),
@@ -348,13 +346,6 @@ export function configuredJdc(
             jds_port: c.value.jdsPort,
             user_identity: input.username,
           }),
-    template_provider_type: {
-      ...current?.template_provider_type,
-      BitcoinCoreIpc: {
-        ...current?.template_provider_type.BitcoinCoreIpc,
-        network: c.value.bitcoinNetwork,
-      },
-    },
   })
 }
 
@@ -392,7 +383,12 @@ export const configure = sdk.Action.withInput(
     await translatorToml.update(effects, (current) =>
       configuredTranslator(input, current),
     )
-    await storeJson.merge(effects, { mode: c.selection })
+    await storeJson.merge(effects, {
+      mode: c.selection,
+      ...(c.selection === 'pool'
+        ? {}
+        : { bitcoinNetwork: c.value.bitcoinNetwork }),
+    })
     await sdk.action.clearTask(effects, requireConfigureReplayId)
   },
 )

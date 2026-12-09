@@ -21,10 +21,10 @@ done
 ## Applying the bump
 
 1. Set the new tag on both `FROM` lines in `Dockerfile`, and set `version` in `startos/versions/current.ts` to `<upstream>:0`.
-2. **Diff the config schema.** Upstream moves fields between releases without deprecation. `generateTranslatorToml` in `startos/utils.ts` and `startos/jdcConfig.ts` render those files as literal strings, so a schema change is silent until the daemon refuses to start. The authority is the serde structs, not the example configs:
+2. **Diff the config schema.** Upstream moves fields between releases without deprecation. Host settings are passed as environment variables (`translatorEnv` and `jdcEnv` in `startos/utils.ts`) and mining settings live in the TOML models (`startos/fileModels/`), so check both against the new structs; if the new release needs changes to saved config, migrate the TOMLs on upgrade. The authority is the serde structs, not the example configs:
 
    - `miner-apps/translator/src/lib/config.rs` — `TranslatorConfig`, `Upstream`, `DownstreamDifficultyConfig`
    - `miner-apps/jd-client/src/lib/config.rs` — `JobDeclaratorClientConfig`, `Upstream`
    - `stratum-apps/src/tp_type.rs` — `TemplateProviderType`
 
-3. If the IPC schema version in `jdcConfig.ts` or the Bitcoin versions upstream accepts have moved, update `versionRange` in `startos/dependencies.ts` to match.
+3. If the IPC schema version in `jdcEnv` or the Bitcoin versions upstream accepts have moved, update `versionRange` in `startos/dependencies.ts` to match.

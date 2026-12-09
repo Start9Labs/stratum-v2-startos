@@ -61,6 +61,15 @@ const dict = {
   'Must be a Bitcoin address.': 77,
   'Must be at most 32 printable ASCII characters.': 78,
   'Must be at most 255 characters, with no spaces, quotes or backslashes.': 79,
+
+  // main.ts: the Bitcoin health check
+  Bitcoin: 80,
+  'Bitcoin is ready': 81,
+  'Install Bitcoin.': 82,
+  'Update Bitcoin to a version with IPC support.': 83,
+  'Start Bitcoin.': 84,
+  "Complete Bitcoin's task to enable IPC.": 85,
+  'Waiting for Bitcoin to be ready.': 86,
 } as const
 
 /**
