@@ -14,6 +14,7 @@ const dict = {
   'Job Declaration Client': 13,
   'The Job Declaration Client is ready': 14,
   'The Job Declaration Client is not ready': 15,
+  'Run Configure and enter a mainnet Bitcoin reward address.': 16,
 
   // dependencies.ts
   'Sovereign mining reads block templates from Bitcoin over its IPC socket.': 20,
@@ -36,14 +37,8 @@ const dict = {
   'Pool Authority Public Key': 51,
   'Published by the pool alongside its Stratum V2 address. The connection uses it to verify that it reached that pool.': 52,
   'Job Declaration Server Port': 53,
-  'Bitcoin Network': 55,
-  'Must match the network your Bitcoin node runs on.\n- Mainnet: the real Bitcoin network\n- Testnet4: the public test network; its coins have no value\n- Signet: a test network whose blocks are signed by a central party; its coins have no value\n- Regtest: a private test network for development': 56,
-  Mainnet: 57,
-  Testnet4: 58,
-  Signet: 59,
-  Regtest: 60,
   'Coinbase Reward Address': 61,
-  'Bitcoin address that receives the block reward. In Job Declaration with Pool mode this is the solo fallback payout.': 62,
+  'Mainnet Bitcoin address that receives the block reward. In Job Declaration with Pool mode this is the solo fallback payout.': 62,
   'Coinbase Signature': 63,
   'Short label embedded in the blocks you mine.': 64,
   'Username / Worker': 65,
@@ -58,7 +53,7 @@ const dict = {
   'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins.': 74,
   'Must be a hostname or IP address, without a port.': 75,
   'Must be a Stratum V2 authority public key: 51 base58 characters.': 76,
-  'Must be a Bitcoin address.': 77,
+  'Must be a mainnet Bitcoin address.': 77,
   'Must be at most 32 printable ASCII characters.': 78,
   'Must be at most 255 characters, with no spaces, quotes or backslashes.': 79,
 

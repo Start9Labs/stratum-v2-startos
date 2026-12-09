@@ -11,12 +11,12 @@ import { i18n } from '../i18n'
 import { requireConfigureReplayId } from '../init/taskRequireConfigure'
 import { sdk } from '../sdk'
 import {
-  defaultBitcoinNetwork,
   defaultSharesPerMinute,
   jdcAuthorityPublicKey,
   jdcHost,
   jdcPort,
-  type BitcoinNetwork,
+  mainnetAddressPattern,
+  rewardAddressFromScript,
 } from '../utils'
 
 const { InputSpec, Value, Variants } = sdk
@@ -34,9 +34,8 @@ const patterns = {
     ),
   },
   coinbaseRewardAddress: {
-    regex:
-      '^([13mn2][a-km-zA-HJ-NP-Z1-9]{25,39}|(bc|tb|bcrt)1[a-z0-9]{6,90}|(BC|TB|BCRT)1[A-Z0-9]{6,90})$',
-    description: i18n('Must be a Bitcoin address.'),
+    regex: mainnetAddressPattern.source,
+    description: i18n('Must be a mainnet Bitcoin address.'),
   },
   jdcSignature: {
     regex: '^[ -~]{1,32}$',
@@ -87,24 +86,10 @@ const poolFields = {
   }),
 }
 
-const bitcoinNetwork = Value.select({
-  name: i18n('Bitcoin Network'),
-  description: i18n(
-    'Must match the network your Bitcoin node runs on.\n- Mainnet: the real Bitcoin network\n- Testnet4: the public test network; its coins have no value\n- Signet: a test network whose blocks are signed by a central party; its coins have no value\n- Regtest: a private test network for development',
-  ),
-  default: defaultBitcoinNetwork,
-  values: {
-    mainnet: i18n('Mainnet'),
-    testnet4: i18n('Testnet4'),
-    signet: i18n('Signet'),
-    regtest: i18n('Regtest'),
-  } satisfies Record<BitcoinNetwork, string>,
-})
-
 const coinbaseRewardAddress = Value.text({
   name: i18n('Coinbase Reward Address'),
   description: i18n(
-    'Bitcoin address that receives the block reward. In Job Declaration with Pool mode this is the solo fallback payout.',
+    'Mainnet Bitcoin address that receives the block reward. In Job Declaration with Pool mode this is the solo fallback payout.',
   ),
   required: true,
   default: null,
@@ -135,7 +120,6 @@ export const inputSpec = InputSpec.of({
       solo: {
         name: i18n('Solo (Sovereign)'),
         spec: InputSpec.of({
-          bitcoinNetwork,
           coinbaseRewardAddress,
           jdcSignature,
         }),
@@ -153,7 +137,6 @@ export const inputSpec = InputSpec.of({
             min: 1,
             max: 65535,
           }),
-          bitcoinNetwork,
           coinbaseRewardAddress,
           jdcSignature,
         }),
@@ -250,9 +233,8 @@ async function readConfig() {
 
   const jdc = await jdcToml.read().once()
   const jd = {
-    bitcoinNetwork: store?.bitcoinNetwork ?? undefined,
     coinbaseRewardAddress: unset(
-      jdc?.coinbase_reward_script.match(/^addr\((.*)\)$/)?.[1],
+      rewardAddressFromScript(jdc?.coinbase_reward_script),
     ),
     jdcSignature: jdc?.jdc_signature,
   }
@@ -383,12 +365,7 @@ export const configure = sdk.Action.withInput(
     await translatorToml.update(effects, (current) =>
       configuredTranslator(input, current),
     )
-    await storeJson.merge(effects, {
-      mode: c.selection,
-      ...(c.selection === 'pool'
-        ? {}
-        : { bitcoinNetwork: c.value.bitcoinNetwork }),
-    })
+    await storeJson.merge(effects, { mode: c.selection })
     await sdk.action.clearTask(effects, requireConfigureReplayId)
   },
 )

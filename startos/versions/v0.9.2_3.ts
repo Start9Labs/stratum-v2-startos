@@ -17,9 +17,6 @@ const legacyShape = z.looseObject({
   poolPort: z.number().nullable().catch(null),
   poolAuthorityPubkey: z.string().nullable().catch(null),
   jdsPort: z.number().catch(3334),
-  bitcoinNetwork: z
-    .enum(['mainnet', 'testnet4', 'signet', 'regtest'])
-    .catch('mainnet'),
   coinbaseRewardAddress: z.string().nullable().catch(null),
   jdcSignature: z.string().catch('StratumV2 on StartOS'),
   username: z.string().nullable().catch(null),
@@ -46,7 +43,6 @@ function legacyConfig(s: z.infer<typeof legacyShape>): Config | null {
       : null
   const jd = s.coinbaseRewardAddress
     ? {
-        bitcoinNetwork: s.bitcoinNetwork,
         coinbaseRewardAddress: s.coinbaseRewardAddress,
         jdcSignature: s.jdcSignature,
       }
@@ -96,17 +92,7 @@ export const v_0_9_2_3 = VersionInfo.of({
         if (c.selection === 'pool') {
           await rm(jdcToml.path, { force: true })
         } else {
-          // 0.9.2:3 kept the network in jdc.toml; 0.9.2:4 moves it to store.json.
-          const jdc = configuredJdc(config, c, null)
-          await jdcToml.write(effects, {
-            ...jdc,
-            template_provider_type: {
-              BitcoinCoreIpc: {
-                ...jdc.template_provider_type.BitcoinCoreIpc,
-                network: c.value.bitcoinNetwork,
-              },
-            },
-          })
+          await jdcToml.write(effects, configuredJdc(config, c, null))
         }
         await translatorToml.write(effects, configuredTranslator(config, null))
         await storeJson.merge(effects, { mode: c.selection })

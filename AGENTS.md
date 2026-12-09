@@ -35,6 +35,7 @@ verified, tried, and decided belongs in the commit message and the PR body.
 ## This repo
 
 - **Host settings go in `translatorEnv` / `jdcEnv` in `utils.ts`, never in the TOML models.** The apps' environment overrides their TOMLs, so a host value written there is silently ignored.
+- **Drop the `JDC__COINBASE_REWARD_SCRIPT` pin in `main.ts` before the JD Client's settings API can change the payout (sv2-apps phase 5).** It overrides the TOML, so it would silently block that API; it exists only because the v0.9.2 JD Client doesn't check the address's network, so re-check that first.
 - **Update `upstreams` with `FileHelper.update()`, not `merge()`.** A merge replaces the entire array, including failover entries.
 - **The JD Client's `authority_secret_key` in `utils.ts` is upstream's published default, not a secret.** Don't route it through `sdk.getSecret` or regenerate it: the translator's `authority_pubkey` is the other half of the same published pair.
-- **Mount Bitcoin's `ipc` directory, not its socket, and keep the `link-ipc-socket` oneshot.** A dependency mount is always a directory, and upstream looks for `<data_dir>/[<network>/]node.sock` while Bitcoin publishes `bitcoin-core.sock`; `ipcSocketLink()` must reproduce that layout exactly, or the JD Client fails at connect time.
+- **Mount Bitcoin's `ipc` directory, not its socket, and keep the `link-ipc-socket` oneshot.** A dependency mount is always a directory, and upstream looks for `<data_dir>/node.sock` on mainnet while Bitcoin publishes `bitcoin-core.sock`; `ipcSocketLink` must reproduce that layout exactly, or the JD Client fails at connect time.
