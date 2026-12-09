@@ -15,11 +15,12 @@ import { sdk } from './sdk'
 import {
   bitcoindIpcMount,
   bitcoindSocketName,
-  defaultBitcoinNetwork,
   ipcSocketLink,
   jdcEnv,
   jdcPort,
+  mainnetAddressPattern,
   readWatchedToml,
+  rewardAddressFromScript,
   stratumPort,
   translatorEnv,
 } from './utils'
@@ -106,13 +107,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
   }
 
   const jdc = await readWatchedToml(jdcToml, effects)
-  if (!jdc?.coinbase_reward_script) {
+  const rewardScript = jdc?.coinbase_reward_script
+  if (!rewardScript) {
     throw new Error('Stratum V2 is not configured — run the Configure action.')
   }
-  const network =
-    (await storeJson.read((s) => s.bitcoinNetwork).const(effects)) ??
-    defaultBitcoinNetwork
-  const socketLink = ipcSocketLink(network)
+  const rewardAddress = rewardAddressFromScript(rewardScript)
+  if (
+    rewardAddress !== undefined &&
+    !mainnetAddressPattern.test(rewardAddress)
+  ) {
+    throw new Error(
+      i18n('Run Configure and enter a mainnet Bitcoin reward address.'),
+    )
+  }
+
   const bitcoinSocket = `${bitcoindIpcMount}/${bitcoindSocketName}`
   const jdcSub = sdk.SubContainer.of(
     effects,
@@ -139,7 +147,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         command: [
           'sh',
           '-c',
-          `mkdir -p "$(dirname "${socketLink}")" && ln -sfn "${bitcoinSocket}" "${socketLink}"`,
+          `mkdir -p "$(dirname "${ipcSocketLink}")" && ln -sfn "${bitcoinSocket}" "${ipcSocketLink}"`,
         ],
         user: 'root',
       },
@@ -159,7 +167,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
           return {
             command: ['/app/jd_client_sv2', '-c', '/data/jdc.toml'] as const,
             cwd: '/app',
-            env: jdcEnv(network),
+            env: {
+              ...jdcEnv,
+              // A daemon launch must use the checked payout despite concurrent edits.
+              JDC__COINBASE_REWARD_SCRIPT: rewardScript,
+            },
           }
         },
       },

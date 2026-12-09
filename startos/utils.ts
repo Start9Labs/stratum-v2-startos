@@ -13,6 +13,17 @@ export const jdcMonitoringPort = 9091
 
 export const defaultSharesPerMinute = 6
 
+// The JD Client does not enforce the network of coinbase addresses.
+export const mainnetAddressPattern =
+  /^(?:[13][a-km-zA-HJ-NP-Z1-9]{25,39}|bc1[a-z0-9]{6,90}|BC1[A-Z0-9]{6,90})$/
+
+export function rewardAddressFromScript(script: string | undefined) {
+  const match = script?.match(
+    /^addr(?:\(([^()]*)\)|\{([^{}]*)\})(?:#[a-z0-9]{8})?$/,
+  )
+  return match?.[1] ?? match?.[2]
+}
+
 // TOML integers outside the safe number range parse as bigints.
 export const tomlNumber = z.union([z.number(), z.bigint().transform(Number)])
 
@@ -61,23 +72,8 @@ export const jdcAuthoritySecretKey =
 // skip_deserializing in start-core, so mounting the socket directly is rejected.
 export const bitcoindIpcMount = '/mnt/bitcoind-ipc'
 export const bitcoindSocketName = 'bitcoin-core.sock'
-export const jdcDataDir = '/data/ipc'
-
-export const bitcoinNetworks = [
-  'mainnet',
-  'testnet4',
-  'signet',
-  'regtest',
-] as const
-export type BitcoinNetwork = (typeof bitcoinNetworks)[number]
-
-export function ipcSocketLink(network: BitcoinNetwork): string {
-  return network === 'mainnet'
-    ? `${jdcDataDir}/node.sock`
-    : `${jdcDataDir}/${network}/node.sock`
-}
-
-export const defaultBitcoinNetwork: BitcoinNetwork = 'mainnet'
+const jdcDataDir = '/data/ipc'
+export const ipcSocketLink = `${jdcDataDir}/node.sock`
 
 // Settings that depend on how StartOS runs the apps, not on how the user mines.
 // The apps read them from the environment, which overrides their TOMLs, so the
@@ -91,16 +87,15 @@ export const translatorEnv = {
 }
 
 // Upstream merges unset BitcoinCoreIpc fields from the matching TOML variant.
-export function jdcEnv(network: BitcoinNetwork) {
-  return {
-    JDC__LISTENING_ADDRESS: `${jdcHost}:${jdcPort}`,
-    JDC__MAX_SUPPORTED_VERSION: String(sv2Version),
-    JDC__MIN_SUPPORTED_VERSION: String(sv2Version),
-    JDC__AUTHORITY_PUBLIC_KEY: jdcAuthorityPublicKey,
-    JDC__AUTHORITY_SECRET_KEY: jdcAuthoritySecretKey,
-    JDC__MONITORING_ADDRESS: `${jdcHost}:${jdcMonitoringPort}`,
-    JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: '31',
-    JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: network,
-    JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: jdcDataDir,
-  }
+export const jdcEnv = {
+  JDC__LISTENING_ADDRESS: `${jdcHost}:${jdcPort}`,
+  JDC__MAX_SUPPORTED_VERSION: String(sv2Version),
+  JDC__MIN_SUPPORTED_VERSION: String(sv2Version),
+  JDC__AUTHORITY_PUBLIC_KEY: jdcAuthorityPublicKey,
+  JDC__AUTHORITY_SECRET_KEY: jdcAuthoritySecretKey,
+  JDC__MONITORING_ADDRESS: `${jdcHost}:${jdcMonitoringPort}`,
+  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: '31',
+  // The bitcoind dependency supplies a mainnet node.
+  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: 'mainnet',
+  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: jdcDataDir,
 }

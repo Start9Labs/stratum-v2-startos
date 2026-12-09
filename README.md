@@ -55,17 +55,17 @@ Two volumes: the apps' own files, and the package's state, which no daemon mount
 | --------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `main`          | `/data`             | `translator.toml` and `jdc.toml`, plus the `ipc/` symlink directory                                                                                                                                                 |
 | `startos`       | not mounted         | `store.json`                                                                                                                                                                                                        |
-| `bitcoind:main` | `/mnt/bitcoind-ipc` | Bitcoin's IPC directory, read-only — it holds only the socket. The JD Client resolves its socket as `<data_dir>/[network/]node.sock`, so a oneshot symlinks that name under `/data/ipc` and `data_dir` points there |
+| `bitcoind:main` | `/mnt/bitcoind-ipc` | Bitcoin's IPC directory, read-only — it holds only the socket. The JD Client resolves its mainnet socket as `<data_dir>/node.sock`, so a oneshot symlinks that name under `/data/ipc` and `data_dir` points there |
 
 ## File Models
 
-StartOS passes host settings as `TPROXY__*` and `JDC__*` environment variables (`translatorEnv` and `jdcEnv` in `startos/utils.ts`). They override listen and monitoring addresses, protocol versions, the JD Client's authority keypair, and its Bitcoin IPC variant, version, network, and `data_dir`. Within the `BitcoinCoreIpc` variant, `fee_threshold` and `min_interval` remain mining settings in `jdc.toml`. The TOMLs are never rewritten on startup. Configure updates its own fields there; other valid settings survive, including unmodelled keys. Configure reserializes TOML, so it does not preserve comments or formatting.
+StartOS passes host settings as `TPROXY__*` and `JDC__*` environment variables (`translatorEnv` and `jdcEnv` in `startos/utils.ts`). They override listen and monitoring addresses, protocol versions, the JD Client's authority keypair, and its Bitcoin IPC variant, version, network (always `mainnet`), and `data_dir`. Within the `BitcoinCoreIpc` variant, `fee_threshold` and `min_interval` remain mining settings in `jdc.toml`. The TOMLs are never rewritten on startup. Configure updates its own fields there; other valid settings survive, including unmodelled keys. Configure reserializes TOML, so it does not preserve comments or formatting.
 
 - **`translator.toml`** (`main`) — the Translator Proxy's config. Configure sets the primary pool in Pool mode and retains any failover pools. In sovereign modes it sets the local JD Client as the only upstream. Configure also sets the username, hashrate estimate, shares per minute, extranonce2 size and channel aggregation.
 - **`jdc.toml`** (`main`) — the JD Client's config. Configure sets the JD mode, reward address, coinbase signature and, in Job Declaration with Pool, the primary pool and JDS. A separately set primary JDS address is kept until the primary pool hostname changes. Other pool/JDS pairs are kept in Job Declaration with Pool; Solo clears them. In Pool mode the file stays on disk, unused.
-- **`store.json`** (`startos`) — the mining mode, which decides which daemons run and whether Bitcoin is a dependency, and the Bitcoin network, which sets the JD Client's socket path and is passed to it in the environment.
+- **`store.json`** (`startos`) — only the mining mode, which decides which daemons run and whether Bitcoin is a dependency.
 
-`main` watches the mode and the config files used by the running daemons. A TOML syntax error alone does not reload the service or stop it from picking up the next valid edit. Correct malformed TOML before opening Configure.
+`main` watches the mode and the config files used by the running daemons. It rejects test-network payout addresses and passes the checked reward script from `jdc.toml` to each JD Client launch. A TOML syntax error alone does not reload the service or stop it from picking up the next valid edit. Correct malformed TOML before opening Configure.
 
 ## Dependencies
 
@@ -90,7 +90,7 @@ Install raises a critical task pointing at Configure, which suspends the ordinar
 
 ## Actions
 
-**Configure.** Run it to choose a mining mode, and again whenever pool details, payout address, or difficulty tuning change. It updates `translator.toml` (and `jdc.toml` in the sovereign modes) and stores the mode and Bitcoin network in `store.json`. It refuses to save a text answer in the wrong form: the pool address must be a hostname or IP address without a port, the authority key 51 base58 characters, the reward address a Bitcoin address, the coinbase signature at most 32 printable ASCII characters, and the username at most 255 characters with no spaces, quotes or backslashes. It prefills from both the TOMLs and `store.json`. Saving a change restarts the daemons and drops connected miners while they reconnect. It is allowed in any service status and clears the install-time setup task.
+**Configure.** Run it to choose a mining mode, and again whenever pool details, payout address, or difficulty tuning change. It updates `translator.toml` (and `jdc.toml` in the sovereign modes) and stores the mode in `store.json`. It refuses to save a text answer in the wrong form: the pool address must be a hostname or IP address without a port, the authority key 51 base58 characters, the reward address a mainnet Bitcoin address, the coinbase signature at most 32 printable ASCII characters, and the username at most 255 characters with no spaces, quotes or backslashes. It prefills from both the TOMLs and `store.json`. Saving a change restarts the daemons and drops connected miners while they reconnect. It is allowed in any service status and clears the install-time setup task.
 
 ## Tasks
 
@@ -118,7 +118,7 @@ Both volumes are copied wholesale, so a restored instance comes back with its co
 
 1. **Miner-side only.** This packages the Translator Proxy and the Job Declarator Client. Upstream's pool-side applications — the SV2 Pool server and the Job Declaration Server — are not included.
 2. **No bundled dashboard yet.** Upstream's `sv2-ui` is not included; monitoring is the health checks, the Monitoring API, and the logs.
-3. **The sovereign modes need Bitcoin with IPC on the same server.** They cannot use a remote node.
+3. **The sovereign modes need Bitcoin with IPC on the same server.** They cannot use a remote node. They run on mainnet only: every package that satisfies the Bitcoin dependency is a mainnet node.
 4. **Job Declaration with Pool needs a pool that runs a Job Declaration Server.** Not all Stratum V2 pools do.
 5. **ASIC telemetry is off by default.** The package configures no LAN subnets for upstream to scan for miner web APIs.
 
@@ -139,7 +139,7 @@ volumes:
 file_models:
   - translator.toml # main
   - jdc.toml # main
-  - store.json # startos, mode and network
+  - store.json # startos, mode only
 startos_managed_env_vars: [TPROXY__*, JDC__*] # host settings; override the TOMLs
 dependencies: [bitcoind] # only when mode is solo or jd-pool
 interfaces:
