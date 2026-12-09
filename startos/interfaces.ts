@@ -6,6 +6,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   const stratumMulti = sdk.MultiHost.of(effects, 'stratum-multi')
   const stratumOrigin = await stratumMulti.bindPort(stratumPort, {
     protocol: null,
+    transport: 'tcp',
     addSsl: null,
     preferredExternalPort: stratumPort,
     secure: { ssl: false },

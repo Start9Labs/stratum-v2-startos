@@ -1,7 +1,26 @@
+import {
+  defaultBitcoinNetwork,
+  defaultJdcSignature,
+  jdcToml,
+} from '../fileModels/jdcToml'
 import { storeJson } from '../fileModels/storeJson'
+import {
+  defaultAggregateChannels,
+  defaultExtranonce2Size,
+  defaultMinHashrateThs,
+  hashesPerTerahash,
+  translatorToml,
+} from '../fileModels/translatorToml'
 import { i18n } from '../i18n'
-import { sdk } from '../sdk'
 import { requireConfigureReplayId } from '../init/taskRequireConfigure'
+import { sdk } from '../sdk'
+import {
+  defaultSharesPerMinute,
+  jdcAuthorityPublicKey,
+  jdcHost,
+  jdcPort,
+  type BitcoinNetwork,
+} from '../utils'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -76,13 +95,13 @@ const bitcoinNetwork = Value.select({
   description: i18n(
     'Must match the network your Bitcoin node runs on.\n- Mainnet: the real Bitcoin network\n- Testnet4: the public test network; its coins have no value\n- Signet: a test network whose blocks are signed by a central party; its coins have no value\n- Regtest: a private test network for development',
   ),
-  default: 'mainnet',
+  default: defaultBitcoinNetwork,
   values: {
     mainnet: i18n('Mainnet'),
     testnet4: i18n('Testnet4'),
     signet: i18n('Signet'),
     regtest: i18n('Regtest'),
-  },
+  } satisfies Record<BitcoinNetwork, string>,
 })
 
 const coinbaseRewardAddress = Value.text({
@@ -99,7 +118,7 @@ const jdcSignature = Value.text({
   name: i18n('Coinbase Signature'),
   description: i18n('Short label embedded in the blocks you mine.'),
   required: true,
-  default: 'StratumV2 on StartOS',
+  default: defaultJdcSignature,
   maxLength: 32,
   patterns: [patterns.jdcSignature],
 })
@@ -160,7 +179,7 @@ export const inputSpec = InputSpec.of({
       'Initial per-miner hashrate hint for vardiff. Difficulty auto-adjusts from here.',
     ),
     required: true,
-    default: 100,
+    default: defaultMinHashrateThs,
     integer: false,
     min: 0,
   }),
@@ -170,7 +189,7 @@ export const inputSpec = InputSpec.of({
       "Vardiff adjusts each miner's difficulty so that it submits about this many shares per minute.",
     ),
     required: true,
-    default: 6,
+    default: defaultSharesPerMinute,
     integer: false,
     min: 1,
   }),
@@ -180,7 +199,7 @@ export const inputSpec = InputSpec.of({
       'Downstream extranonce2 size in bytes. CGminer accepts at most 8.',
     ),
     required: true,
-    default: 4,
+    default: defaultExtranonce2Size,
     integer: true,
     min: 2,
     max: 8,
@@ -190,9 +209,154 @@ export const inputSpec = InputSpec.of({
     description: i18n(
       'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins.',
     ),
-    default: false,
+    default: defaultAggregateChannels,
   }),
 })
+
+export type Config = typeof inputSpec._TYPE
+
+type TranslatorConfig = ReturnType<typeof translatorToml.validate>
+type JdcConfig = ReturnType<typeof jdcToml.validate>
+type JdcConnection = Exclude<Config['connection'], { selection: 'pool' }>
+
+const unset = (v: string | undefined) => v || undefined
+
+async function readConfig() {
+  const mode = await storeJson.read((s) => s.mode).once()
+  const translator = await translatorToml.read().once()
+  const primary = translator?.upstreams[0]
+  const difficulty = translator?.downstream_difficulty_config
+  const common = {
+    username: unset(primary?.user_identity),
+    minHashrateThs: difficulty
+      ? difficulty.min_individual_miner_hashrate / hashesPerTerahash
+      : undefined,
+    sharesPerMinute: difficulty?.shares_per_minute,
+    extranonce2Size: translator?.downstream_extranonce2_size,
+    aggregateChannels: translator?.aggregate_channels,
+  }
+
+  if (!mode || mode === 'pool') {
+    return {
+      ...common,
+      connection: {
+        selection: 'pool' as const,
+        value: {
+          poolAddress: unset(primary?.address),
+          poolPort: primary?.port || undefined,
+          poolAuthorityPubkey: unset(primary?.authority_pubkey),
+        },
+      },
+    }
+  }
+
+  const jdc = await jdcToml.read().once()
+  const jd = {
+    bitcoinNetwork: jdc?.template_provider_type.BitcoinCoreIpc.network,
+    coinbaseRewardAddress: unset(
+      jdc?.coinbase_reward_script.match(/^addr\((.*)\)$/)?.[1],
+    ),
+    jdcSignature: jdc?.jdc_signature,
+  }
+  if (mode === 'solo') {
+    return { ...common, connection: { selection: 'solo' as const, value: jd } }
+  }
+
+  const jdcPrimary = jdc?.upstreams[0]
+  return {
+    ...common,
+    username: unset(jdcPrimary?.user_identity) ?? common.username,
+    connection: {
+      selection: 'jd-pool' as const,
+      value: {
+        ...jd,
+        poolAddress: unset(jdcPrimary?.pool_address),
+        poolPort: jdcPrimary?.pool_port || undefined,
+        poolAuthorityPubkey: unset(jdcPrimary?.authority_pubkey),
+        jdsPort: jdcPrimary?.jds_port || undefined,
+      },
+    },
+  }
+}
+
+function withPrimaryUpstream<A extends object>(existing: A[], primary: A): A[] {
+  const [previous, ...fallbacks] = existing
+  return [{ ...previous, ...primary }, ...fallbacks]
+}
+
+export function configuredTranslator(
+  input: Config,
+  current: TranslatorConfig | null,
+): TranslatorConfig {
+  const c = input.connection
+  const primary =
+    c.selection === 'pool'
+      ? {
+          address: c.value.poolAddress,
+          port: c.value.poolPort,
+          authority_pubkey: c.value.poolAuthorityPubkey,
+        }
+      : {
+          address: jdcHost,
+          port: jdcPort,
+          authority_pubkey: jdcAuthorityPublicKey,
+        }
+  const upstreams = current?.upstreams ?? []
+  return translatorToml.validate({
+    ...current,
+    downstream_extranonce2_size: Math.trunc(input.extranonce2Size),
+    aggregate_channels: input.aggregateChannels,
+    downstream_difficulty_config: {
+      ...current?.downstream_difficulty_config,
+      min_individual_miner_hashrate: Math.round(
+        input.minHashrateThs * hashesPerTerahash,
+      ),
+      shares_per_minute: input.sharesPerMinute,
+    },
+    // Pool fallback in sovereign modes would bypass the JD Client.
+    upstreams: withPrimaryUpstream(
+      c.selection === 'pool' ? upstreams : upstreams.slice(0, 1),
+      { ...primary, user_identity: input.username },
+    ),
+  })
+}
+
+export function configuredJdc(
+  input: Pick<Config, 'username' | 'sharesPerMinute'>,
+  c: JdcConnection,
+  current: JdcConfig | null,
+): JdcConfig {
+  const upstreams = current?.upstreams ?? []
+  const previous = upstreams[0]
+  return jdcToml.validate({
+    ...current,
+    shares_per_minute: input.sharesPerMinute,
+    mode: c.selection === 'solo' ? 'SOLOMINING' : 'FULLTEMPLATE',
+    jdc_signature: c.value.jdcSignature,
+    coinbase_reward_script: `addr(${c.value.coinbaseRewardAddress})`,
+    upstreams:
+      c.selection === 'solo'
+        ? []
+        : withPrimaryUpstream(upstreams, {
+            authority_pubkey: c.value.poolAuthorityPubkey,
+            pool_address: c.value.poolAddress,
+            pool_port: c.value.poolPort,
+            jds_address:
+              previous?.pool_address === c.value.poolAddress
+                ? previous.jds_address || c.value.poolAddress
+                : c.value.poolAddress,
+            jds_port: c.value.jdsPort,
+            user_identity: input.username,
+          }),
+    template_provider_type: {
+      ...current?.template_provider_type,
+      BitcoinCoreIpc: {
+        ...current?.template_provider_type.BitcoinCoreIpc,
+        network: c.value.bitcoinNetwork,
+      },
+    },
+  })
+}
 
 export const configure = sdk.Action.withInput(
   'configure',
@@ -208,36 +372,7 @@ export const configure = sdk.Action.withInput(
 
   inputSpec,
 
-  async ({ effects }) => {
-    const s = await storeJson.read().once()
-    const pool = {
-      poolAddress: s?.poolAddress ?? undefined,
-      poolPort: s?.poolPort ?? undefined,
-      poolAuthorityPubkey: s?.poolAuthorityPubkey ?? undefined,
-    }
-    const jd = {
-      bitcoinNetwork: s?.bitcoinNetwork,
-      coinbaseRewardAddress: s?.coinbaseRewardAddress ?? undefined,
-      jdcSignature: s?.jdcSignature,
-    }
-    const connection =
-      s?.mode === 'solo'
-        ? { selection: 'solo' as const, value: jd }
-        : s?.mode === 'jd-pool'
-          ? {
-              selection: 'jd-pool' as const,
-              value: { ...pool, jdsPort: s?.jdsPort, ...jd },
-            }
-          : { selection: 'pool' as const, value: pool }
-    return {
-      connection,
-      username: s?.username ?? undefined,
-      minHashrateThs: s?.minHashrateThs ?? undefined,
-      sharesPerMinute: s?.sharesPerMinute ?? undefined,
-      extranonce2Size: s?.extranonce2Size ?? undefined,
-      aggregateChannels: s?.aggregateChannels ?? undefined,
-    }
-  },
+  readConfig,
 
   async ({ effects, input }) => {
     const c = input.connection
@@ -249,43 +384,15 @@ export const configure = sdk.Action.withInput(
     if (c.selection !== 'pool') {
       check('coinbaseRewardAddress', c.value.coinbaseRewardAddress)
       check('jdcSignature', c.value.jdcSignature)
+      // A failed JDC write must leave the active translator route unchanged.
+      await jdcToml.update(effects, (current) =>
+        configuredJdc(input, c, current),
+      )
     }
-    const common = {
-      username: input.username,
-      minHashrateThs: input.minHashrateThs,
-      sharesPerMinute: input.sharesPerMinute,
-      extranonce2Size: input.extranonce2Size,
-      aggregateChannels: input.aggregateChannels,
-    }
-    if (c.selection === 'solo') {
-      await storeJson.merge(effects, {
-        mode: 'solo',
-        bitcoinNetwork: c.value.bitcoinNetwork,
-        coinbaseRewardAddress: c.value.coinbaseRewardAddress,
-        jdcSignature: c.value.jdcSignature,
-        ...common,
-      })
-    } else if (c.selection === 'jd-pool') {
-      await storeJson.merge(effects, {
-        mode: 'jd-pool',
-        poolAddress: c.value.poolAddress,
-        poolPort: c.value.poolPort,
-        poolAuthorityPubkey: c.value.poolAuthorityPubkey,
-        jdsPort: c.value.jdsPort,
-        bitcoinNetwork: c.value.bitcoinNetwork,
-        coinbaseRewardAddress: c.value.coinbaseRewardAddress,
-        jdcSignature: c.value.jdcSignature,
-        ...common,
-      })
-    } else {
-      await storeJson.merge(effects, {
-        mode: 'pool',
-        poolAddress: c.value.poolAddress,
-        poolPort: c.value.poolPort,
-        poolAuthorityPubkey: c.value.poolAuthorityPubkey,
-        ...common,
-      })
-    }
+    await translatorToml.update(effects, (current) =>
+      configuredTranslator(input, current),
+    )
+    await storeJson.merge(effects, { mode: c.selection })
     await sdk.action.clearTask(effects, requireConfigureReplayId)
   },
 )

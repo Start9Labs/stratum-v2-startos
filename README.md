@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-Packages the miner-side applications of the [Stratum Reference Implementation](https://github.com/stratum-mining/sv2-apps) — the Translator Proxy and the Job Declarator Client — as native StartOS daemons. One package covers three mining topologies, selected by a single Configure action; StartOS renders each daemon's TOML from the stored answers.
+Packages the miner-side applications of the [Stratum Reference Implementation](https://github.com/stratum-mining/sv2-apps) — the Translator Proxy and the Job Declarator Client — as native StartOS daemons. One package covers three mining topologies, selected by a single Configure action, which writes its answers into each daemon's own TOML.
 
 ---
 
@@ -32,7 +32,7 @@ Packages the miner-side applications of the [Stratum Reference Implementation](h
 
 ## Image and Container Runtime
 
-A single image carries both upstream binaries, so the two daemons can share one subcontainer and therefore one network namespace.
+A single image carries both upstream binaries, so one build serves both daemons.
 
 | Property      | Value                                                                                                    |
 | ------------- | -------------------------------------------------------------------------------------------------------- |
@@ -43,25 +43,29 @@ A single image carries both upstream binaries, so the two daemons can share one 
 Subcontainers, one per mode:
 
 - **`translator-sub`** — Pool mode. Runs `/app/translator_sv2` alone.
-- **`sv2-sub`** — Solo and Job Declaration with Pool. Runs `/app/jd_client_sv2` and `/app/translator_sv2` together, which is what lets the translator reach the JD Client on `127.0.0.1`. Separate StartOS images would be separate network namespaces and could not. A `link-ipc-socket` oneshot runs first to place the symlink the JD Client's `data_dir` expects.
+- **`sv2-sub`** — Solo and Job Declaration with Pool. Runs `/app/jd_client_sv2` and `/app/translator_sv2` together; the translator reaches the JD Client on `127.0.0.1`. A `link-ipc-socket` oneshot runs first to place the symlink the JD Client's `data_dir` expects.
 
 Attach with `start-cli package attach stratum-v2 -n <subcontainer-name>`.
 
 ## Volume and Data Layout
 
-One volume holds everything the package owns. The Bitcoin IPC socket is mounted in from the dependency in the sovereign modes only.
+Two volumes: the apps' own files, and the package's state, which no daemon mounts. The Bitcoin IPC socket is mounted in from the dependency in the sovereign modes only.
 
 | Volume          | Mount point         | Purpose                                                                                                                                                                                                             |
 | --------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main`          | `/data`             | `store.json`, plus the generated `translator.toml` and `jdc.toml`                                                                                                                                                   |
+| `main`          | `/data`             | `translator.toml` and `jdc.toml`, plus the `ipc/` symlink directory                                                                                                                                                 |
+| `startos`       | not mounted         | `store.json`                                                                                                                                                                                                        |
 | `bitcoind:main` | `/mnt/bitcoind-ipc` | Bitcoin's IPC directory, read-only — it holds only the socket. The JD Client resolves its socket as `<data_dir>/[network/]node.sock`, so a oneshot symlinks that name under `/data/ipc` and `data_dir` points there |
 
 ## File Models
 
-The package owns all three files on the volume. Only `store.json` records user intent; the two TOMLs are rendered artifacts and a hand edit to either is discarded.
+The apps' TOMLs are the configuration and are never rewritten on startup. Configure updates its own settings and restores the values the package's interfaces and daemon wiring depend on: listen addresses and ports, protocol versions, the JD Client's authority keypair, and IPC `data_dir`. Other valid settings survive, including unmodelled keys. Configure reserializes TOML, so it does not preserve comments or formatting.
 
-- **`store.json`** — every answer the Configure action collects, and the only source of user intent. Written by the action, read reactively by `main`, so saving it restarts the daemons with the new settings.
-- **`translator.toml`** and **`jdc.toml`** — regenerated from `store.json` on every start and overwritten wholesale. They are modelled as opaque strings rather than TOML documents because upstream types several fields as `f32` and rejects a bare integer where a float is expected; a general-purpose serializer emits `6` for `6.0` and the binary refuses to start. `jdc.toml` exists only in the sovereign modes.
+- **`translator.toml`** (`main`) — the Translator Proxy's config. Configure sets the primary pool in Pool mode and retains any failover pools. In sovereign modes it sets the local JD Client as the only upstream. Configure also sets the username, hashrate estimate, shares per minute, extranonce2 size and channel aggregation.
+- **`jdc.toml`** (`main`) — the JD Client's config. Configure sets the JD mode, network, reward address, coinbase signature and, in Job Declaration with Pool, the primary pool and JDS. A separately set primary JDS address is kept until the primary pool hostname changes. Other pool/JDS pairs are kept in Job Declaration with Pool; Solo clears them. In Pool mode the file stays on disk, unused.
+- **`store.json`** (`startos`) — only the mining mode, which decides which daemons run and whether Bitcoin is a dependency.
+
+`main` watches the mode and the config files used by the running daemons. A TOML syntax error alone does not reload the service or stop it from picking up the next valid edit. Correct malformed TOML before opening Configure.
 
 ## Dependencies
 
@@ -76,19 +80,19 @@ Two interfaces, both bound directly by the daemons.
 | Stratum        | `stratum`    | `p2p` | 34255 | Raw TCP. SV1 miners connect here; the scheme is `stratum+tcp`  |
 | Monitoring API | `monitoring` | `api` | 9092  | The Translator Proxy's read-only hashrate and share statistics |
 
-The JD Client's downstream listener (34265) and its own monitoring server (9091) are not exported — the listener binds `127.0.0.1` and is reachable only by the translator sharing its network namespace.
+The JD Client's downstream listener (34265) and its own monitoring API (9091) are not exported, and both bind `127.0.0.1`, so only this package's own daemons reach them.
 
 ## Installation and First-Run Flow
 
 Nothing runs until the user has answered Configure, because there is no defensible default for a pool address or a payout address.
 
-Install raises a critical task pointing at Configure, which suspends the ordinary controls until it is answered. Running Configure writes `store.json` and clears the task, at which point the service can start. In the sovereign modes the dependency's own task appears on Bitcoin's page and must be completed there before this service will start.
+Install raises a critical task pointing at Configure, which suspends the ordinary controls until it is answered. Running Configure writes the TOMLs and `store.json` and clears the task, at which point the service can start. In the sovereign modes the dependency's own task appears on Bitcoin's page and must be completed there before this service will start.
 
 ## Actions
 
 One action, which is also the package's entire configuration surface.
 
-**Configure.** Run it to choose a mining mode, and again whenever pool details, payout address, or difficulty tuning change. It writes `store.json` and nothing else — no daemon is touched directly. It refuses to save a text answer in the wrong form: the pool address must be a hostname or IP address without a port, the authority key 51 base58 characters, the reward address a Bitcoin address, the coinbase signature at most 32 printable ASCII characters, and the username at most 255 characters with no spaces, quotes or backslashes. It is idempotent and safe to repeat, returns immediately, and prefills from the current stored answers. Because `main` reads `store.json` reactively, saving a change restarts the daemons, which drops connected miners for a few seconds while they reconnect. It is allowed in any service status and clears the install-time setup task.
+**Configure.** Run it to choose a mining mode, and again whenever pool details, payout address, or difficulty tuning change. It merges its answers into `translator.toml` (and `jdc.toml` in the sovereign modes) and records the mode in `store.json`; no daemon is touched directly. It refuses to save a text answer in the wrong form: the pool address must be a hostname or IP address without a port, the authority key 51 base58 characters, the reward address a Bitcoin address, the coinbase signature at most 32 printable ASCII characters, and the username at most 255 characters with no spaces, quotes or backslashes. It is idempotent and safe to repeat, returns immediately, and prefills from the TOMLs. Because `main` reads those files reactively, saving a change restarts the daemons, which drops connected miners for a few seconds while they reconnect. It is allowed in any service status and clears the install-time setup task.
 
 ## Tasks
 
@@ -108,15 +112,15 @@ The translator daemon requires the JD Client, so in the sovereign modes a red JD
 
 ## Backups and Restore
 
-The `main` volume is copied wholesale, so a restored instance comes back with its configuration intact and starts mining again as soon as its dependency is satisfied. There is no database and no state worth preserving beyond the configuration — shares and hashrate statistics are in-memory and reset on every start, by upstream's design.
+Both volumes are copied wholesale, so a restored instance comes back with its configuration intact and starts mining again as soon as its dependency is satisfied. There is no database and no state worth preserving beyond the configuration — shares and hashrate statistics are in-memory and reset on every start, by upstream's design.
 
 ## Limitations and Differences
 
 1. **Miner-side only.** This packages the Translator Proxy and the Job Declarator Client. Upstream's pool-side applications — the SV2 Pool server and the Job Declaration Server — are not included.
-2. **No bundled dashboard.** Upstream's separate `sv2-ui` project is a Docker control-plane that spawns these binaries as containers; StartOS runs them directly instead, so that UI has nothing to drive. Monitoring is the health checks, the Monitoring API, and the logs.
+2. **No bundled dashboard yet.** Upstream's `sv2-ui` is not included; monitoring is the health checks, the Monitoring API, and the logs.
 3. **The sovereign modes need Bitcoin with IPC on the same server.** They cannot use a remote node.
 4. **Job Declaration with Pool needs a pool that runs a Job Declaration Server.** Not all Stratum V2 pools do.
-5. **ASIC telemetry is off.** Upstream can scan a LAN subnet for miner web APIs to enrich its monitoring output; this package configures no subnet, so it never scans your network.
+5. **ASIC telemetry is off by default.** The package configures no LAN subnets for upstream to scan for miner web APIs.
 
 ---
 
@@ -131,10 +135,11 @@ subcontainers:
   - sv2-sub # solo and jd-pool modes
 volumes:
   main: /data
+  startos: null # not mounted
 file_models:
-  - store.json
-  - translator.toml
-  - jdc.toml
+  - translator.toml # main
+  - jdc.toml # main
+  - store.json # startos, mode only
 startos_managed_env_vars: []
 dependencies: [bitcoind] # only when mode is solo or jd-pool
 interfaces:

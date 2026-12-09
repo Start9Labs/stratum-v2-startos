@@ -10,7 +10,7 @@ export const manifest = setupManifest({
   marketingUrl: 'https://stratumprotocol.org/',
   donationUrl: 'https://opensats.org/',
   description: { short, long },
-  volumes: ['main'],
+  volumes: ['main', 'startos'],
   images: {
     sv2: {
       source: { dockerBuild: {} },

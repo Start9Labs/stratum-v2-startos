@@ -1,6 +1,4 @@
-# Both SRI binaries in one image so they can run as two daemons in a single
-# StartOS subcontainer — one network namespace, so the translator reaches the
-# JD Client at 127.0.0.1.
+# Both SRI binaries in one image, so one build serves both daemons.
 FROM stratumv2/jd_client_sv2:v0.9.2 AS jdc
 
 FROM stratumv2/translator_sv2:v0.9.2
