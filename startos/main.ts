@@ -1,5 +1,12 @@
+import type { T } from '@start9labs/start-sdk'
 import { manifest as bitcoinManifest } from 'bitcoin-core-startos/startos/manifest'
-import { dependencies } from './dependencies'
+import { stat } from 'fs/promises'
+import {
+  bitcoinId,
+  bitcoinIpcReplayId,
+  dependencies,
+  raiseIpcTask,
+} from './dependencies'
 import { jdcToml } from './fileModels/jdcToml'
 import { storeJson } from './fileModels/storeJson'
 import { translatorToml } from './fileModels/translatorToml'
@@ -8,11 +15,45 @@ import { sdk } from './sdk'
 import {
   bitcoindIpcMount,
   bitcoindSocketName,
+  defaultBitcoinNetwork,
   ipcSocketLink,
+  jdcEnv,
   jdcPort,
   readWatchedToml,
   stratumPort,
+  translatorEnv,
 } from './utils'
+
+// Bitcoin readiness gates the mining daemons, not the service.
+async function bitcoinReady(effects: T.Effects) {
+  const deps = await dependencies.check(effects, [bitcoinId])
+  const notReady = (message: string) => ({
+    result: 'failure' as const,
+    message,
+  })
+  if (!deps.installedSatisfied(bitcoinId)) {
+    return notReady(i18n('Install Bitcoin.'))
+  }
+  if (!deps.installedVersionSatisfied(bitcoinId)) {
+    return notReady(i18n('Update Bitcoin to a version with IPC support.'))
+  }
+  if (!deps.runningSatisfied(bitcoinId)) {
+    return notReady(i18n('Start Bitcoin.'))
+  }
+  const ipcTask = deps.infoFor(bitcoinId).result.tasks[bitcoinIpcReplayId]
+  if (!ipcTask) {
+    // Dismissed: the user must still enable IPC, so put the prompt back.
+    await raiseIpcTask(effects)
+    return notReady(i18n('Waiting for Bitcoin to be ready.'))
+  }
+  if (ipcTask?.active) {
+    return notReady(i18n("Complete Bitcoin's task to enable IPC."))
+  }
+  if (!deps.satisfied(bitcoinId)) {
+    return notReady(i18n('Waiting for Bitcoin to be ready.'))
+  }
+  return { result: 'success' as const, message: i18n('Bitcoin is ready') }
+}
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info('Starting Stratum V2!')
@@ -25,87 +66,102 @@ export const main = sdk.setupMain(async ({ effects }) => {
     throw new Error('Stratum V2 is not configured — run the Configure action.')
   }
 
-  if (mode === 'pool') {
-    const sub = sdk.SubContainer.of(
+  const data = sdk.Mounts.of().mountVolume({
+    volume: sdk.volumes.main,
+    subpath: null,
+    mountpoint: '/data',
+    readonly: false,
+  })
+
+  // The translator never needs Bitcoin's socket, so it runs in a subcontainer
+  // without that mount; subcontainers share one network namespace.
+  const translatorDaemon = {
+    subcontainer: sdk.SubContainer.of(
       effects,
       { imageId: 'sv2' },
-      sdk.Mounts.of().mountVolume({
-        volume: sdk.volumes.main,
-        subpath: null,
-        mountpoint: '/data',
-        readonly: false,
-      }),
+      data,
       'translator-sub',
-    )
+    ),
+    exec: {
+      command: ['/app/translator_sv2', '-c', '/data/translator.toml'] as const,
+      cwd: '/app',
+      env: translatorEnv,
+    },
+    ready: {
+      display: i18n('Stratum Server'),
+      gracePeriod: 15_000,
+      fn: () =>
+        sdk.healthCheck.checkPortListening(effects, stratumPort, {
+          successMessage: i18n('The Stratum server is ready'),
+          errorMessage: i18n('The Stratum server is not ready'),
+        }),
+    },
+  }
 
+  if (mode === 'pool') {
     return sdk.Daemons.of(effects).addDaemon('translator', {
-      subcontainer: sub,
-      exec: {
-        command: ['/app/translator_sv2', '-c', '/data/translator.toml'],
-        cwd: '/app',
-      },
-      ready: {
-        display: i18n('Stratum Server'),
-        gracePeriod: 15_000,
-        fn: () =>
-          sdk.healthCheck.checkPortListening(effects, stratumPort, {
-            successMessage: i18n('The Stratum server is ready'),
-            errorMessage: i18n('The Stratum server is not ready'),
-          }),
-      },
+      ...translatorDaemon,
       requires: [],
     })
   }
-
-  await dependencies.check(effects).then((r) => r.throwIfNotSatisfied())
 
   const jdc = await readWatchedToml(jdcToml, effects)
   if (!jdc?.coinbase_reward_script) {
     throw new Error('Stratum V2 is not configured — run the Configure action.')
   }
-
-  const sub = sdk.SubContainer.of(
+  const network =
+    (await storeJson.read((s) => s.bitcoinNetwork).const(effects)) ??
+    defaultBitcoinNetwork
+  const socketLink = ipcSocketLink(network)
+  const bitcoinSocket = `${bitcoindIpcMount}/${bitcoindSocketName}`
+  const jdcSub = sdk.SubContainer.of(
     effects,
     { imageId: 'sv2' },
-    sdk.Mounts.of()
-      .mountVolume({
-        volume: sdk.volumes.main,
-        subpath: null,
-        mountpoint: '/data',
-        readonly: false,
-      })
-      .mountDependency<typeof bitcoinManifest>({
-        dependencyId: 'bitcoind',
-        volumeId: 'main',
-        subpath: 'ipc',
-        mountpoint: bitcoindIpcMount,
-        readonly: true,
-      }),
-    'sv2-sub',
+    data,
+    'jdc-sub',
   )
-
-  const socketLink = ipcSocketLink(
-    jdc.template_provider_type.BitcoinCoreIpc.network,
-  )
+  const bitcoinIpc = sdk.Mounts.of().mountDependency<typeof bitcoinManifest>({
+    dependencyId: bitcoinId,
+    volumeId: 'main',
+    subpath: 'ipc',
+    mountpoint: bitcoindIpcMount,
+    readonly: true,
+  })
 
   return sdk.Daemons.of(effects)
+    .addHealthCheck('bitcoin', {
+      ready: { display: i18n('Bitcoin'), fn: () => bitcoinReady(effects) },
+      requires: [],
+    })
     .addOneshot('link-ipc-socket', {
-      subcontainer: sub,
+      subcontainer: jdcSub,
       exec: {
         command: [
           'sh',
           '-c',
-          `mkdir -p "$(dirname "${socketLink}")" && ln -sfn "${bitcoindIpcMount}/${bitcoindSocketName}" "${socketLink}"`,
+          `mkdir -p "$(dirname "${socketLink}")" && ln -sfn "${bitcoinSocket}" "${socketLink}"`,
         ],
         user: 'root',
       },
-      requires: [],
+      requires: ['bitcoin'],
     })
     .addDaemon('jdc', {
-      subcontainer: sub,
+      subcontainer: jdcSub,
       exec: {
-        command: ['/app/jd_client_sv2', '-c', '/data/jdc.toml'],
-        cwd: '/app',
+        fn: async (subcontainer, signal) => {
+          // A JD Client retry must bind Bitcoin's current IPC directory.
+          await subcontainer.mount(bitcoinIpc)
+          signal.throwIfAborted()
+          const socket = await stat(await subcontainer.subpath(bitcoinSocket))
+          if (!socket.isSocket()) {
+            throw new Error(`Expected a Bitcoin IPC socket at ${bitcoinSocket}`)
+          }
+          return {
+            command: ['/app/jd_client_sv2', '-c', '/data/jdc.toml'] as const,
+            cwd: '/app',
+            env: jdcEnv(network),
+          }
+        },
       },
       ready: {
         display: i18n('Job Declaration Client'),
@@ -119,20 +175,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       requires: ['link-ipc-socket'],
     })
     .addDaemon('translator', {
-      subcontainer: sub,
-      exec: {
-        command: ['/app/translator_sv2', '-c', '/data/translator.toml'],
-        cwd: '/app',
-      },
-      ready: {
-        display: i18n('Stratum Server'),
-        gracePeriod: 15_000,
-        fn: () =>
-          sdk.healthCheck.checkPortListening(effects, stratumPort, {
-            successMessage: i18n('The Stratum server is ready'),
-            errorMessage: i18n('The Stratum server is not ready'),
-          }),
-      },
+      ...translatorDaemon,
       requires: ['jdc'],
     })
 })

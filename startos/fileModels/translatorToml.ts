@@ -2,9 +2,6 @@ import { FileHelper, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
 import {
   defaultSharesPerMinute,
-  monitoringPort,
-  stratumPort,
-  sv2Version,
   tomlNumber,
   workerHashrateExtension,
 } from '../utils'
@@ -30,17 +27,11 @@ const difficultyShape = z.looseObject({
   job_keepalive_interval_secs: z.number().int().min(0).max(65_535).catch(60),
 })
 
-const monitoringAddress = `0.0.0.0:${monitoringPort}`
-
+// Mining settings only; the host's settings come from translatorEnv.
 const shape = z.looseObject({
-  downstream_address: z.literal('::').catch('::'),
-  downstream_port: z.literal(stratumPort).catch(stratumPort),
-  max_supported_version: z.literal(sv2Version).catch(sv2Version),
-  min_supported_version: z.literal(sv2Version).catch(sv2Version),
   downstream_extranonce2_size: z.number().int().catch(defaultExtranonce2Size),
   aggregate_channels: z.boolean().catch(defaultAggregateChannels),
   supported_extensions: z.array(z.number()).catch([workerHashrateExtension]),
-  monitoring_address: z.literal(monitoringAddress).catch(monitoringAddress),
   monitoring_cache_refresh_secs: z.number().int().nonnegative().catch(15),
   downstream_difficulty_config: difficultyShape.catch(() =>
     difficultyShape.parse({}),

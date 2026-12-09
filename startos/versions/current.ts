@@ -1,107 +1,92 @@
-import { FileHelper, IMPOSSIBLE, VersionInfo, z } from '@start9labs/start-sdk'
-import { rm } from 'fs/promises'
 import {
-  configuredJdc,
-  configuredTranslator,
-  type Config,
-} from '../actions/configure'
+  FileHelper,
+  IMPOSSIBLE,
+  TOML,
+  VersionInfo,
+  z,
+} from '@start9labs/start-sdk'
 import { jdcToml } from '../fileModels/jdcToml'
 import { storeJson } from '../fileModels/storeJson'
 import { translatorToml } from '../fileModels/translatorToml'
-import { sdk } from '../sdk'
+import { bitcoinNetworks } from '../utils'
 
-// Before 0.9.2:3, only main/store.json is authoritative.
-const legacyShape = z.looseObject({
-  mode: z.enum(['pool', 'solo', 'jd-pool']).nullable().catch(null),
-  poolAddress: z.string().nullable().catch(null),
-  poolPort: z.number().nullable().catch(null),
-  poolAuthorityPubkey: z.string().nullable().catch(null),
-  jdsPort: z.number().catch(3334),
-  bitcoinNetwork: z
-    .enum(['mainnet', 'testnet4', 'signet', 'regtest'])
-    .catch('mainnet'),
-  coinbaseRewardAddress: z.string().nullable().catch(null),
-  jdcSignature: z.string().catch('StratumV2 on StartOS'),
-  username: z.string().nullable().catch(null),
-  minHashrateThs: z.number().catch(100),
-  sharesPerMinute: z.number().catch(6),
-  extranonce2Size: z.number().catch(4),
-  aggregateChannels: z.boolean().catch(false),
-})
+// Host settings 0.9.2:3 wrote into the TOMLs; they now come from the environment.
+const translatorHostKeys = [
+  'downstream_address',
+  'downstream_port',
+  'max_supported_version',
+  'min_supported_version',
+  'monitoring_address',
+]
+const jdcHostKeys = [
+  'listening_address',
+  'max_supported_version',
+  'min_supported_version',
+  'authority_public_key',
+  'authority_secret_key',
+  'monitoring_address',
+]
+const ipcHostKeys = ['version', 'network', 'data_dir']
 
-const legacyStore = FileHelper.json(
-  { base: sdk.volumes.main, subpath: 'store.json' },
-  legacyShape,
-)
+const tomlObject = z.looseObject({})
+const legacyJdc = FileHelper.toml(jdcToml.path, tomlObject)
+const legacyTranslator = FileHelper.toml(translatorToml.path, tomlObject)
+const legacyNetwork = z.enum(bitcoinNetworks)
+const legacyProvider = z.looseObject({ BitcoinCoreIpc: tomlObject })
 
-function legacyConfig(s: z.infer<typeof legacyShape>): Config | null {
-  if (!s.mode || !s.username) return null
-  const pool =
-    s.poolAddress && s.poolPort && s.poolAuthorityPubkey
-      ? {
-          poolAddress: s.poolAddress,
-          poolPort: s.poolPort,
-          poolAuthorityPubkey: s.poolAuthorityPubkey,
-        }
-      : null
-  const jd = s.coinbaseRewardAddress
-    ? {
-        bitcoinNetwork: s.bitcoinNetwork,
-        coinbaseRewardAddress: s.coinbaseRewardAddress,
-        jdcSignature: s.jdcSignature,
-      }
-    : null
-  const connection =
-    s.mode === 'pool'
-      ? pool && { selection: 'pool' as const, value: pool }
-      : s.mode === 'solo'
-        ? jd && { selection: 'solo' as const, value: jd }
-        : pool &&
-          jd && {
-            selection: 'jd-pool' as const,
-            value: { ...pool, jdsPort: s.jdsPort, ...jd },
-          }
-  if (!connection) return null
-  return {
-    connection,
-    username: s.username,
-    minHashrateThs: s.minHashrateThs,
-    sharesPerMinute: s.sharesPerMinute,
-    extranonce2Size: s.extranonce2Size,
-    aggregateChannels: s.aggregateChannels,
-  }
+const without = (value: Record<string, unknown>, keys: string[]) =>
+  Object.fromEntries(
+    Object.entries(value).filter(([key]) => !keys.includes(key)),
+  )
+
+function leaveMalformedToml(error: unknown) {
+  if (!(error instanceof TOML.TomlError)) throw error
 }
 
 export const current = VersionInfo.of({
-  version: '0.9.2:3',
+  version: '0.9.2:4',
   releaseNotes: {
     en_US:
-      "Requires StartOS 0.4.3 or later. Changes made directly to translator.toml or jdc.toml are now kept instead of being overwritten when the service starts. The Job Declaration Client's monitoring API is no longer reachable from other services on this server.",
+      'Stratum V2 now starts and reports what it is waiting for when Bitcoin is not installed, running or ready, then begins mining once it is.',
     es_ES:
-      'Requiere StartOS 0.4.3 o posterior. Los cambios hechos directamente en translator.toml o jdc.toml ahora se conservan en lugar de sobrescribirse al iniciar el servicio. La API de monitoreo del Cliente de Declaración de Trabajo ya no es accesible desde otros servicios de este servidor.',
+      'Stratum V2 ahora se inicia e indica qué está esperando cuando Bitcoin no está instalado, en ejecución o listo, y empieza a minar en cuanto lo está.',
     de_DE:
-      'Erfordert StartOS 0.4.3 oder neuer. Änderungen, die direkt an translator.toml oder jdc.toml vorgenommen werden, bleiben jetzt erhalten, statt beim Start des Dienstes überschrieben zu werden. Die Monitoring-API des Job-Declaration-Clients ist für andere Dienste auf diesem Server nicht mehr erreichbar.',
+      'Stratum V2 startet jetzt und zeigt an, worauf es wartet, wenn Bitcoin nicht installiert, gestartet oder bereit ist, und beginnt mit dem Mining, sobald es so weit ist.',
     pl_PL:
-      'Wymaga StartOS 0.4.3 lub nowszego. Zmiany wprowadzone bezpośrednio w translator.toml lub jdc.toml są teraz zachowywane, zamiast być nadpisywane przy uruchomieniu usługi. API monitorowania Klienta Deklaracji Zadań nie jest już dostępne dla innych usług na tym serwerze.',
+      'Stratum V2 uruchamia się teraz i pokazuje, na co czeka, gdy Bitcoin nie jest zainstalowany, uruchomiony ani gotowy, a zaczyna kopać, gdy tylko będzie.',
     fr_FR:
-      "Nécessite StartOS 0.4.3 ou une version ultérieure. Les modifications apportées directement à translator.toml ou jdc.toml sont désormais conservées au lieu d'être écrasées au démarrage du service. L'API de supervision du Client de Déclaration de Travaux n'est plus accessible depuis les autres services de ce serveur.",
+      "Stratum V2 démarre désormais et indique ce qu'il attend lorsque Bitcoin n'est pas installé, démarré ou prêt, puis commence à miner dès qu'il l'est.",
   },
   migrations: {
     up: async ({ effects }) => {
-      const legacy = await legacyStore.read().once()
-      if (!legacy) return
-      const config = legacyConfig(legacy)
-      if (config) {
-        const c = config.connection
-        if (c.selection === 'pool') {
-          await rm(jdcToml.path, { force: true })
-        } else {
-          await jdcToml.write(effects, configuredJdc(config, c, null))
-        }
-        await translatorToml.write(effects, configuredTranslator(config, null))
-        await storeJson.merge(effects, { mode: c.selection })
-      }
-      await rm(legacyStore.path)
+      await legacyJdc
+        .update(effects, async (config) => {
+          if (!config) return null
+          const next = without(config, jdcHostKeys)
+          const provider = legacyProvider.safeParse(
+            config.template_provider_type,
+          ).data
+          if (!provider) return next
+
+          const ipc = provider.BitcoinCoreIpc
+          const network = legacyNetwork.safeParse(ipc.network).data
+          if (network)
+            await storeJson.merge(effects, { bitcoinNetwork: network })
+          return {
+            ...next,
+            template_provider_type: {
+              ...provider,
+              BitcoinCoreIpc: without(ipc, ipcHostKeys),
+            },
+          }
+        })
+        .catch(leaveMalformedToml)
+      await legacyTranslator
+        .update(
+          effects,
+          (config) => config && without(config, translatorHostKeys),
+        )
+        .catch(leaveMalformedToml)
     },
     down: IMPOSSIBLE,
   },

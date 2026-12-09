@@ -1,10 +1,31 @@
+import type { T } from '@start9labs/start-sdk'
 import { ipc } from 'bitcoin-core-startos/startos/actions/ipc'
 import { storeJson } from './fileModels/storeJson'
 import { i18n } from './i18n'
 import { bitcoinDescription } from './manifest/i18n'
 import { sdk } from './sdk'
 
-const bitcoind = sdk.Dependency.optional('bitcoind', {
+export const bitcoinId = 'bitcoind'
+export const bitcoinIpcReplayId = 'bitcoind:ipc'
+
+// Important, not critical: a critical dependency task would stop this service
+// before its Bitcoin health check could say what to do. Important tasks can be
+// dismissed, so the health check re-raises it whenever it is missing.
+export const raiseIpcTask = (effects: T.Effects) =>
+  sdk.action.createTask(effects, bitcoinId, ipc, 'important', {
+    replayId: bitcoinIpcReplayId,
+    input: {
+      kind: 'partial',
+      accept: [{ enableIpc: true }],
+      set: { enableIpc: true },
+    },
+    when: { condition: 'input-not-matches', once: false },
+    reason: i18n(
+      'Sovereign mining reads block templates from Bitcoin over its IPC socket.',
+    ),
+  })
+
+const bitcoind = sdk.Dependency.optional(bitcoinId, {
   description: bitcoinDescription,
   metadata: {
     title: 'Bitcoin',
@@ -17,18 +38,6 @@ const bitcoind = sdk.Dependency.optional('bitcoind', {
     const mode = await storeJson.read((s) => s.mode).const(effects)
     return mode === 'solo' || mode === 'jd-pool'
   },
-}).withInit(async (effects) => {
-  await sdk.action.createTask(effects, 'bitcoind', ipc, 'critical', {
-    input: {
-      kind: 'partial',
-      accept: [{ enableIpc: true }],
-      set: { enableIpc: true },
-    },
-    when: { condition: 'input-not-matches', once: false },
-    reason: i18n(
-      'Sovereign mining reads block templates from Bitcoin over its IPC socket.',
-    ),
-  })
-})
+}).withInit(raiseIpcTask)
 
 export const dependencies = sdk.Dependencies.of().addDependency(bitcoind)

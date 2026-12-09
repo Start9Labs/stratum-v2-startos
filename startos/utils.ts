@@ -76,3 +76,31 @@ export function ipcSocketLink(network: BitcoinNetwork): string {
     ? `${jdcDataDir}/node.sock`
     : `${jdcDataDir}/${network}/node.sock`
 }
+
+export const defaultBitcoinNetwork: BitcoinNetwork = 'mainnet'
+
+// Settings that depend on how StartOS runs the apps, not on how the user mines.
+// The apps read them from the environment, which overrides their TOMLs, so the
+// TOMLs hold only mining settings and the apps' own API can't change these.
+export const translatorEnv = {
+  TPROXY__DOWNSTREAM_ADDRESS: '::',
+  TPROXY__DOWNSTREAM_PORT: String(stratumPort),
+  TPROXY__MAX_SUPPORTED_VERSION: String(sv2Version),
+  TPROXY__MIN_SUPPORTED_VERSION: String(sv2Version),
+  TPROXY__MONITORING_ADDRESS: `0.0.0.0:${monitoringPort}`,
+}
+
+// Upstream merges unset BitcoinCoreIpc fields from the matching TOML variant.
+export function jdcEnv(network: BitcoinNetwork) {
+  return {
+    JDC__LISTENING_ADDRESS: `${jdcHost}:${jdcPort}`,
+    JDC__MAX_SUPPORTED_VERSION: String(sv2Version),
+    JDC__MIN_SUPPORTED_VERSION: String(sv2Version),
+    JDC__AUTHORITY_PUBLIC_KEY: jdcAuthorityPublicKey,
+    JDC__AUTHORITY_SECRET_KEY: jdcAuthoritySecretKey,
+    JDC__MONITORING_ADDRESS: `${jdcHost}:${jdcMonitoringPort}`,
+    JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: '31',
+    JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: network,
+    JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: jdcDataDir,
+  }
+}

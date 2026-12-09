@@ -33,7 +33,7 @@ Solo and Job Declaration with Pool both mine from your own node, so **install Bi
 
 ### Monitoring
 
-The **Stratum Server** health check turns green once the upstream connection is established and your miners can connect; in the sovereign modes the **Job Declaration Client** check turns green once it is receiving templates from your node. The **Monitoring API** interface serves hashrate and share statistics, and the service logs show miners connecting and shares being submitted.
+The **Stratum Server** health check turns green once the upstream connection is established and your miners can connect. In sovereign modes, the **Bitcoin** check tells you if Bitcoin needs to be installed, updated, started, or configured for IPC. Stratum V2 stays running while it waits for Bitcoin and starts mining once the **Job Declaration Client** and translator are ready. The **Monitoring API** interface serves hashrate and share statistics, and the service logs show miners connecting and submitting shares.
 
 ### Configure
 
