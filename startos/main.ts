@@ -17,6 +17,8 @@ import {
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info('Starting Stratum V2!')
 
+  // The apps read their own TOMLs from /data; reading them here restarts the
+  // daemons whenever Configure (or anything else) changes them.
   const mode = await storeJson.read((s) => s.mode).const(effects)
   const translator = await readWatchedToml(translatorToml, effects)
   if (!mode || !translator?.upstreams.length) {
