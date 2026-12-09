@@ -53,7 +53,7 @@ Two volumes: the apps' own files, and the package's state, which no daemon mount
 
 | Volume          | Mount point         | Purpose                                                                                                                                                                                                             |
 | --------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main`          | `/data`             | `translator.toml` and `jdc.toml`, plus the `ipc/` symlink directory                                                                                                                                                  |
+| `main`          | `/data`             | `translator.toml` and `jdc.toml`, plus the `ipc/` symlink directory                                                                                                                                                 |
 | `startos`       | not mounted         | `store.json`                                                                                                                                                                                                        |
 | `bitcoind:main` | `/mnt/bitcoind-ipc` | Bitcoin's IPC directory, read-only — it holds only the socket. The JD Client resolves its socket as `<data_dir>/[network/]node.sock`, so a oneshot symlinks that name under `/data/ipc` and `data_dir` points there |
 
