@@ -10,16 +10,15 @@ import {
   bitcoindSocketName,
   ipcSocketLink,
   jdcPort,
+  readWatchedToml,
   stratumPort,
 } from './utils'
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info('Starting Stratum V2!')
 
-  // The apps read their own TOMLs from /data; reading them here restarts the
-  // daemons whenever Configure (or anything else) changes them.
   const mode = await storeJson.read((s) => s.mode).const(effects)
-  const translator = await translatorToml.read().const(effects)
+  const translator = await readWatchedToml(translatorToml, effects)
   if (!mode || !translator?.upstreams.length) {
     throw new Error('Stratum V2 is not configured — run the Configure action.')
   }
@@ -58,7 +57,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   await dependencies.check(effects).then((r) => r.throwIfNotSatisfied())
 
-  const jdc = await jdcToml.read().const(effects)
+  const jdc = await readWatchedToml(jdcToml, effects)
   if (!jdc?.coinbase_reward_script) {
     throw new Error('Stratum V2 is not configured — run the Configure action.')
   }

@@ -1,4 +1,4 @@
-import { z } from '@start9labs/start-sdk'
+import { FileHelper, TOML, utils, z, type T } from '@start9labs/start-sdk'
 
 // Port the Translator Proxy listens on for SV1 miners (stratum+tcp).
 export const stratumPort = 34255
@@ -15,6 +15,32 @@ export const defaultSharesPerMinute = 6
 
 // TOML integers outside the safe number range parse as bigints.
 export const tomlNumber = z.union([z.number(), z.bigint().transform(Number)])
+
+// A malformed edit leaves the running config and watcher intact.
+export async function readWatchedToml<A>(
+  file: FileHelper<A>,
+  effects: T.Effects,
+): Promise<A | null> {
+  const value = await FileHelper.string(file.path)
+    .read(
+      (raw) => {
+        try {
+          return file.validate(file.readData(raw))
+        } catch (error) {
+          if (!(error instanceof TOML.TomlError)) throw error
+          console.warn(
+            `Invalid TOML at ${file.path}:${error.line}:${error.column}`,
+          )
+          return error
+        }
+      },
+      (previous, next) =>
+        next instanceof TOML.TomlError || utils.deepEqual(previous, next),
+    )
+    .const(effects)
+  if (value instanceof TOML.TomlError) throw value
+  return value
+}
 
 export const sv2Version = 2
 

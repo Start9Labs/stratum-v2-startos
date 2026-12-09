@@ -65,7 +65,7 @@ The apps' TOMLs are the configuration and are never rewritten on startup. Config
 - **`jdc.toml`** (`main`) — the JD Client's config. Configure sets the JD mode, network, reward address, coinbase signature and, in Job Declaration with Pool, the primary pool and JDS. A separately set primary JDS address is kept until the primary pool hostname changes. Other pool/JDS pairs are kept in Job Declaration with Pool; Solo clears them. In Pool mode the file stays on disk, unused.
 - **`store.json`** (`startos`) — only the mining mode, which decides which daemons run and whether Bitcoin is a dependency.
 
-`main` watches the mode and the config files used by the running daemons.
+`main` watches the mode and the config files used by the running daemons. A TOML syntax error alone does not reload the service or stop it from picking up the next valid edit. Correct malformed TOML before opening Configure.
 
 ## Dependencies
 
