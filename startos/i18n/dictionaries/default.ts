@@ -69,7 +69,7 @@ const dict = {
   'Start Bitcoin.': 84,
   "Complete Bitcoin's task to enable IPC.": 85,
   'Waiting for Bitcoin to be ready.': 86,
-  'Install or update Bitcoin (testnet4) from ${url}: ${v31} or later on 31.x, or ${v32} or later': 87,
+  'Add the registry ${url} in System → Registries, then install or update Bitcoin (testnet4): ${v31} or later on 31.x, or ${v32} or later': 87,
 } as const
 
 /**

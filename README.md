@@ -69,7 +69,7 @@ StartOS passes host settings as `TPROXY__*` and `JDC__*` environment variables (
 
 ## Dependencies
 
-**`bitcoind` (Bitcoin 31.0:12 or later) or `bitcoind-testnet` (Bitcoin (testnet4) 31.3:0 or later on 31.x, or 32.1:3 or later), optional and conditional.** Pool mode runs standalone. In Solo and Job Declaration with Pool, the JD Client builds block templates over IPC from whichever package the Bitcoin Network setting selects; only that one is a dependency, and it gets the IPC task. `bitcoind-testnet` is a community package distributed as GitHub releases, so the Bitcoin check's install message links to them. The **Bitcoin** health check reports unmet dependency requirements without stopping the service. The JD Client and translator wait for those requirements and the IPC socket before starting, and resume without a manual restart when Bitcoin returns. The declared version range admits only flavors and versions with IPC support.
+**`bitcoind` (Bitcoin 31.0:12 or later) or `bitcoind-testnet` (Bitcoin (testnet4) 31.3:0 or later on 31.x, or 32.1:3 or later), optional and conditional.** Pool mode runs standalone. In Solo and Job Declaration with Pool, the JD Client builds block templates over IPC from whichever package the Bitcoin Network setting selects; only that one is a dependency, and it gets the IPC task. `bitcoind-testnet` is published on its developer's registry, [registry.testnet4.info](https://registry.testnet4.info), so the Bitcoin check's install message tells the user to add that registry. The **Bitcoin** health check reports unmet dependency requirements without stopping the service. The JD Client and translator wait for those requirements and the IPC socket before starting, and resume without a manual restart when Bitcoin returns. The declared version range admits only flavors and versions with IPC support.
 
 ## Network Access and Interfaces
 
@@ -118,7 +118,7 @@ Both volumes are copied wholesale, so a restored instance comes back with its co
 
 1. **Miner-side only.** This packages the Translator Proxy and the Job Declarator Client. Upstream's pool-side applications — the SV2 Pool server and the Job Declaration Server — are not included.
 2. **No bundled dashboard yet.** Upstream's `sv2-ui` is not included; monitoring is the health checks, the Monitoring API, and the logs.
-3. **The sovereign modes need Bitcoin with IPC on the same server.** They cannot use a remote node. Mainnet uses the Bitcoin service (`bitcoind`); testnet4 uses the separate Bitcoin (testnet4) service (`bitcoind-testnet`, from [remcoros/bitcoind-testnet4-startos](https://github.com/remcoros/bitcoind-testnet4-startos/releases), not in a StartOS registry). Signet and regtest have no StartOS Bitcoin package.
+3. **The sovereign modes need Bitcoin with IPC on the same server.** They cannot use a remote node. Mainnet uses the Bitcoin service (`bitcoind`); testnet4 uses the separate Bitcoin (testnet4) service (`bitcoind-testnet`, from its developer's registry, [registry.testnet4.info](https://registry.testnet4.info)). Signet and regtest have no StartOS Bitcoin package.
 4. **Job Declaration with Pool needs a pool that runs a Job Declaration Server.** Not all Stratum V2 pools do.
 5. **ASIC telemetry is off by default.** The package configures no LAN subnets for upstream to scan for miner web APIs.
 
