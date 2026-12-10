@@ -89,8 +89,10 @@ export const bitcoinNetworks = {
 export type BitcoinNetwork = keyof typeof bitcoinNetworks
 export const defaultBitcoinNetwork: BitcoinNetwork = 'mainnet'
 
-// Bitcoin (testnet4) 32.1:3 restored IPC (remcoros/bitcoind-testnet4-startos#20).
-export const testnetIpcVersion = '32.1:3'
+// Bitcoin (testnet4) restored IPC in 31.3:0 and 32.1:3 (remcoros/bitcoind-testnet4-startos#20).
+// Its 32.x releases before 32.1:3 lack it.
+export const testnetIpcVersions = { v31: '31.3:0', v32: '32.1:3' } as const
+export const testnetIpcRange = `(>=${testnetIpcVersions.v31} && <32.0.0:0) || >=${testnetIpcVersions.v32}`
 export const testnetReleasesUrl =
   'https://github.com/remcoros/bitcoind-testnet4-startos/releases'
 export const bitcoinNetworkSchema = z

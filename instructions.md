@@ -18,7 +18,7 @@ Two interfaces are exposed: **Stratum**, which your miners connect to, and a rea
 
 ## Getting set up
 
-Solo and Job Declaration with Pool both mine from your own node, so **install Bitcoin 31.0:12 or later first**, or, to test on testnet4, **Bitcoin (testnet4) 32.1:3 or later** from its [GitHub releases](https://github.com/remcoros/bitcoind-testnet4-startos/releases). Pool mode needs no Bitcoin node.
+Solo and Job Declaration with Pool both mine from your own node, so **install Bitcoin 31.0:12 or later first**, or, to test on testnet4, **Bitcoin (testnet4) 31.3:0 or later on 31.x, or 32.1:3 or later** from its [GitHub releases](https://github.com/remcoros/bitcoind-testnet4-startos/releases). Pool mode needs no Bitcoin node.
 
 1. Open the **Configure** task shown after install and choose a **Mining Mode**.
 2. Fill in the fields for that mode:
