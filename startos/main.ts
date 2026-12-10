@@ -12,7 +12,7 @@ import {
   bitcoindSocketName,
   bitcoinNetworks,
   testnetIpcVersions,
-  testnetReleasesUrl,
+  testnetRegistryUrl,
   jdcEnv,
   jdcPort,
   type BitcoinNetwork,
@@ -37,8 +37,8 @@ async function bitcoinReady(effects: T.Effects, network: BitcoinNetwork) {
   })
   const testnetSetup = () =>
     i18n(
-      'Install or update Bitcoin (testnet4) from ${url}: ${v31} or later on 31.x, or ${v32} or later',
-      { ...testnetIpcVersions, url: testnetReleasesUrl },
+      'Add the registry ${url} in System → Registries, then install or update Bitcoin (testnet4): ${v31} or later on 31.x, or ${v32} or later',
+      { ...testnetIpcVersions, url: testnetRegistryUrl },
     )
   if (!deps.installedSatisfied(id)) {
     return notReady(
