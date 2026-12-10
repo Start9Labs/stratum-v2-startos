@@ -4,11 +4,7 @@ import { storeJson } from './fileModels/storeJson'
 import { i18n } from './i18n'
 import { bitcoinDescription, bitcoinTestnetDescription } from './manifest/i18n'
 import { sdk } from './sdk'
-import {
-  bitcoinNetworks,
-  testnetIpcVersion,
-  type BitcoinNetwork,
-} from './utils'
+import { bitcoinNetworks, testnetIpcRange, type BitcoinNetwork } from './utils'
 
 export const ipcReplayId = (network: BitcoinNetwork) =>
   `${bitcoinNetworks[network].dependencyId}:ipc`
@@ -74,7 +70,7 @@ const bitcoindTestnet = bitcoinDependency('testnet4', {
     title: 'Bitcoin (testnet4)',
     icon: 'https://raw.githubusercontent.com/remcoros/bitcoind-testnet4-startos/93373ff2cc6808b72e0472893a7dcaa693babcc1/dep-icon.svg',
   },
-  versionRange: `>=${testnetIpcVersion}`,
+  versionRange: testnetIpcRange,
 })
 
 export const dependencies = sdk.Dependencies.of()

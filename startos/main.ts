@@ -11,7 +11,7 @@ import {
   bitcoindIpcMount,
   bitcoindSocketName,
   bitcoinNetworks,
-  testnetIpcVersion,
+  testnetIpcVersions,
   testnetReleasesUrl,
   jdcEnv,
   jdcPort,
@@ -37,8 +37,8 @@ async function bitcoinReady(effects: T.Effects, network: BitcoinNetwork) {
   })
   const testnetSetup = () =>
     i18n(
-      'Install or update Bitcoin (testnet4) to ${version} or later from ${url}',
-      { version: testnetIpcVersion, url: testnetReleasesUrl },
+      'Install or update Bitcoin (testnet4) from ${url}: ${v31} or later on 31.x, or ${v32} or later',
+      { ...testnetIpcVersions, url: testnetReleasesUrl },
     )
   if (!deps.installedSatisfied(id)) {
     return notReady(

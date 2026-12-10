@@ -63,7 +63,7 @@ export default {
     84: 'Inicia Bitcoin.',
     85: 'Completa la tarea de Bitcoin para habilitar IPC.',
     86: 'Esperando a que Bitcoin esté listo.',
-    87: 'Instala o actualiza Bitcoin (testnet4) a la versión ${version} o posterior desde ${url}',
+    87: 'Instala o actualiza Bitcoin (testnet4) desde ${url}: ${v31} o posterior en 31.x, o ${v32} o posterior',
   },
   de_DE: {
     0: 'Stratum',
@@ -127,7 +127,7 @@ export default {
     84: 'Starte Bitcoin.',
     85: 'Schließe die Aufgabe von Bitcoin ab, um IPC zu aktivieren.',
     86: 'Warte, bis Bitcoin bereit ist.',
-    87: 'Installiere oder aktualisiere Bitcoin (testnet4) auf Version ${version} oder neuer von ${url}',
+    87: 'Installiere oder aktualisiere Bitcoin (testnet4) von ${url}: ${v31} oder neuer bei 31.x, oder ${v32} oder neuer',
   },
   pl_PL: {
     0: 'Stratum',
@@ -191,7 +191,7 @@ export default {
     84: 'Uruchom Bitcoin.',
     85: 'Wykonaj zadanie Bitcoina, aby włączyć IPC.',
     86: 'Czekanie, aż Bitcoin będzie gotowy.',
-    87: 'Zainstaluj lub zaktualizuj Bitcoin (testnet4) do wersji ${version} lub nowszej z ${url}',
+    87: 'Zainstaluj lub zaktualizuj Bitcoin (testnet4) z ${url}: ${v31} lub nowszy w linii 31.x albo ${v32} lub nowszy',
   },
   fr_FR: {
     0: 'Stratum',
@@ -255,6 +255,6 @@ export default {
     84: 'Démarrez Bitcoin.',
     85: "Effectuez la tâche de Bitcoin pour activer l'IPC.",
     86: 'En attente que Bitcoin soit prêt.',
-    87: 'Installez ou mettez à jour Bitcoin (testnet4) vers la version ${version} ou une version ultérieure depuis ${url}',
+    87: 'Installez ou mettez à jour Bitcoin (testnet4) depuis ${url} : ${v31} ou ultérieure en 31.x, ou ${v32} ou ultérieure',
   },
 } satisfies Record<string, LangDict>
