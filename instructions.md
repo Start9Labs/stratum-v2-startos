@@ -18,12 +18,12 @@ Two interfaces are exposed: **Stratum**, which your miners connect to, and a rea
 
 ## Getting set up
 
-Solo and Job Declaration with Pool both mine from your own node, so **install Bitcoin 31.0:12 or later first**. Pool mode needs no Bitcoin node.
+Solo and Job Declaration with Pool both mine from your own node, so **install Bitcoin 31.0:12 or later first**, or, to test on testnet4, **Bitcoin (testnet4) 32.1:3 or later** from its [GitHub releases](https://github.com/remcoros/bitcoind-testnet4-startos/releases). Pool mode needs no Bitcoin node.
 
 1. Open the **Configure** task shown after install and choose a **Mining Mode**.
 2. Fill in the fields for that mode:
    - **Pool** — the pool's address, port, and authority public key (pools publish this), plus a username or worker name, often your payout address.
-   - **Solo (Sovereign)** — the mainnet Bitcoin address that should receive the block reward, and a short coinbase signature, up to 32 plain ASCII characters.
+   - **Solo (Sovereign)** — the Bitcoin network, the address on that network that should receive the block reward, and a short coinbase signature, up to 32 plain ASCII characters.
    - **Job Declaration with Pool** — the pool fields above plus the pool's Job Declaration Server port, and the Solo fields; the reward address is used as a solo fallback payout.
 3. Save. In the two sovereign modes, StartOS raises a task on Bitcoin asking you to enable its IPC socket — complete it, then start Bitcoin.
 4. Start Stratum V2.
@@ -42,5 +42,5 @@ Run **Configure** again at any time to switch modes or change connection details
 ## Limitations
 
 - The sovereign modes require a Bitcoin version with IPC support, running on this same server.
-- The sovereign modes mine on mainnet only; test networks aren't supported yet.
+- The sovereign modes support Mainnet, using the Bitcoin service, and Testnet4, using the separate Bitcoin (testnet4) service. Bitcoin (testnet4) isn't in a StartOS registry: install it from its [GitHub releases](https://github.com/remcoros/bitcoind-testnet4-startos/releases). Signet and regtest aren't supported.
 - Job Declaration with Pool additionally requires a pool that runs a Job Declaration Server; not all Stratum V2 pools do.

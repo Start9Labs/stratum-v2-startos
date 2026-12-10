@@ -13,10 +13,6 @@ export const jdcMonitoringPort = 9091
 
 export const defaultSharesPerMinute = 6
 
-// The JD Client does not enforce the network of coinbase addresses.
-export const mainnetAddressPattern =
-  /^(?:[13][a-km-zA-HJ-NP-Z1-9]{25,39}|bc1[a-z0-9]{6,90}|BC1[A-Z0-9]{6,90})$/
-
 export function rewardAddressFromScript(script: string | undefined) {
   const match = script?.match(
     /^addr(?:\(([^()]*)\)|\{([^{}]*)\})(?:#[a-z0-9]{8})?$/,
@@ -73,7 +69,33 @@ export const jdcAuthoritySecretKey =
 export const bitcoindIpcMount = '/mnt/bitcoind-ipc'
 export const bitcoindSocketName = 'bitcoin-core.sock'
 const jdcDataDir = '/data/ipc'
-export const ipcSocketLink = `${jdcDataDir}/node.sock`
+
+// Each network needs its own Bitcoin package; the JD Client derives its socket
+// path from the network, and it does not check a payout address's network.
+export const bitcoinNetworks = {
+  mainnet: {
+    dependencyId: 'bitcoind',
+    socketLink: `${jdcDataDir}/node.sock`,
+    addressPattern:
+      /^(?:[13][a-km-zA-HJ-NP-Z1-9]{25,39}|bc1[a-z0-9]{6,90}|BC1[A-Z0-9]{6,90})$/,
+  },
+  testnet4: {
+    dependencyId: 'bitcoind-testnet',
+    socketLink: `${jdcDataDir}/testnet4/node.sock`,
+    addressPattern:
+      /^(?:[mn2][a-km-zA-HJ-NP-Z1-9]{25,39}|tb1[a-z0-9]{6,90}|TB1[A-Z0-9]{6,90})$/,
+  },
+} as const
+export type BitcoinNetwork = keyof typeof bitcoinNetworks
+export const defaultBitcoinNetwork: BitcoinNetwork = 'mainnet'
+
+// Bitcoin (testnet4) 32.1:3 restored IPC (remcoros/bitcoind-testnet4-startos#20).
+export const testnetIpcVersion = '32.1:3'
+export const testnetReleasesUrl =
+  'https://github.com/remcoros/bitcoind-testnet4-startos/releases'
+export const bitcoinNetworkSchema = z
+  .enum(Object.keys(bitcoinNetworks) as [BitcoinNetwork, ...BitcoinNetwork[]])
+  .catch(defaultBitcoinNetwork)
 
 // Settings that depend on how StartOS runs the apps, not on how the user mines.
 // The apps read them from the environment, which overrides their TOMLs, so the
@@ -87,7 +109,7 @@ export const translatorEnv = {
 }
 
 // Upstream merges unset BitcoinCoreIpc fields from the matching TOML variant.
-export const jdcEnv = {
+export const jdcEnv = (network: BitcoinNetwork) => ({
   JDC__LISTENING_ADDRESS: `${jdcHost}:${jdcPort}`,
   JDC__MAX_SUPPORTED_VERSION: String(sv2Version),
   JDC__MIN_SUPPORTED_VERSION: String(sv2Version),
@@ -95,7 +117,6 @@ export const jdcEnv = {
   JDC__AUTHORITY_SECRET_KEY: jdcAuthoritySecretKey,
   JDC__MONITORING_ADDRESS: `${jdcHost}:${jdcMonitoringPort}`,
   JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: '31',
-  // The bitcoind dependency supplies a mainnet node.
-  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: 'mainnet',
+  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: network,
   JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: jdcDataDir,
-}
+})

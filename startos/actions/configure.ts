@@ -15,7 +15,9 @@ import {
   jdcAuthorityPublicKey,
   jdcHost,
   jdcPort,
-  mainnetAddressPattern,
+  bitcoinNetworks,
+  defaultBitcoinNetwork,
+  type BitcoinNetwork,
   rewardAddressFromScript,
 } from '../utils'
 
@@ -33,9 +35,12 @@ const patterns = {
       'Must be a Stratum V2 authority public key: 51 base58 characters.',
     ),
   },
+  // Either network's form; the save checks it against the selected network.
   coinbaseRewardAddress: {
-    regex: mainnetAddressPattern.source,
-    description: i18n('Must be a mainnet Bitcoin address.'),
+    regex: Object.values(bitcoinNetworks)
+      .map(({ addressPattern }) => addressPattern.source)
+      .join('|'),
+    description: i18n('Must be a Bitcoin address on the selected network.'),
   },
   jdcSignature: {
     regex: '^[ -~]{1,32}$',
@@ -86,10 +91,22 @@ const poolFields = {
   }),
 }
 
+const bitcoinNetwork = Value.select({
+  name: i18n('Bitcoin Network'),
+  description: i18n(
+    'The network your Bitcoin node runs on.\n- Mainnet: the real Bitcoin network, using the Bitcoin service\n- Testnet4: the public test network, whose coins have no value, using the separate Bitcoin (testnet4) service',
+  ),
+  default: defaultBitcoinNetwork,
+  values: {
+    mainnet: i18n('Mainnet'),
+    testnet4: i18n('Testnet4'),
+  } satisfies Record<BitcoinNetwork, string>,
+})
+
 const coinbaseRewardAddress = Value.text({
   name: i18n('Coinbase Reward Address'),
   description: i18n(
-    'Mainnet Bitcoin address that receives the block reward. In Job Declaration with Pool mode this is the solo fallback payout.',
+    'Bitcoin address on the selected network that receives the block reward. In Job Declaration with Pool mode this is the solo fallback payout.',
   ),
   required: true,
   default: null,
@@ -120,6 +137,7 @@ export const inputSpec = InputSpec.of({
       solo: {
         name: i18n('Solo (Sovereign)'),
         spec: InputSpec.of({
+          bitcoinNetwork,
           coinbaseRewardAddress,
           jdcSignature,
         }),
@@ -137,6 +155,7 @@ export const inputSpec = InputSpec.of({
             min: 1,
             max: 65535,
           }),
+          bitcoinNetwork,
           coinbaseRewardAddress,
           jdcSignature,
         }),
@@ -233,6 +252,7 @@ async function readConfig() {
 
   const jdc = await jdcToml.read().once()
   const jd = {
+    bitcoinNetwork: store?.bitcoinNetwork,
     coinbaseRewardAddress: unset(
       rewardAddressFromScript(jdc?.coinbase_reward_script),
     ),
@@ -355,7 +375,13 @@ export const configure = sdk.Action.withInput(
       check('poolAuthorityPubkey', c.value.poolAuthorityPubkey)
     }
     if (c.selection !== 'pool') {
-      check('coinbaseRewardAddress', c.value.coinbaseRewardAddress)
+      if (
+        !bitcoinNetworks[c.value.bitcoinNetwork].addressPattern.test(
+          c.value.coinbaseRewardAddress,
+        )
+      ) {
+        throw new Error(patterns.coinbaseRewardAddress.description)
+      }
       check('jdcSignature', c.value.jdcSignature)
       // A failed JDC write must leave the active translator route unchanged.
       await jdcToml.update(effects, (current) =>
@@ -365,7 +391,12 @@ export const configure = sdk.Action.withInput(
     await translatorToml.update(effects, (current) =>
       configuredTranslator(input, current),
     )
-    await storeJson.merge(effects, { mode: c.selection })
+    await storeJson.merge(effects, {
+      mode: c.selection,
+      ...(c.selection === 'pool'
+        ? {}
+        : { bitcoinNetwork: c.value.bitcoinNetwork }),
+    })
     await sdk.action.clearTask(effects, requireConfigureReplayId)
   },
 )
