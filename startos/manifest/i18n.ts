@@ -31,3 +31,16 @@ export const bitcoinDescription = {
   fr_FR:
     'Construit les modèles de bloc depuis votre propre nœud pour les modes de minage souverain.',
 }
+
+export const bitcoinTestnetDescription = {
+  en_US:
+    'Builds block templates on testnet4 for the sovereign mining modes when Bitcoin Network is set to Testnet4.',
+  es_ES:
+    'Construye plantillas de bloque en testnet4 para los modos de minería soberana cuando la Red de Bitcoin es Testnet4.',
+  de_DE:
+    'Erstellt Block-Vorlagen auf testnet4 für die souveränen Mining-Modi, wenn das Bitcoin-Netzwerk auf Testnet4 steht.',
+  pl_PL:
+    'Tworzy szablony bloków w sieci testnet4 dla suwerennych trybów wydobycia, gdy Sieć Bitcoin to Testnet4.',
+  fr_FR:
+    'Construit les modèles de bloc sur testnet4 pour les modes de minage souverain lorsque le Réseau Bitcoin est Testnet4.',
+}
