@@ -27,5 +27,5 @@ done
    - `miner-apps/jd-client/src/lib/config.rs` — `JobDeclaratorClientConfig`, `Upstream`
    - `stratum-apps/src/tp_type.rs` — `TemplateProviderType`
 
-3. If the IPC schema version in `jdcEnv` or the Bitcoin versions upstream accepts have moved, update `versionRange` in `startos/dependencies.ts` to match.
+3. If the Bitcoin Core versions upstream accepts have moved, update `versionRange` in `startos/dependencies.ts` to match. The IPC version is the installed Bitcoin's Core major version (`bitcoinCoreMajor` in `startos/utils.ts`); once upstream detects it itself, drop `JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION`.
 4. **Keep the payout app-editable.** Before enabling writes through the app's settings API, verify the JD Client checks the payout network both at startup and on settings writes, then remove the launch-time `JDC__COINBASE_REWARD_SCRIPT` in `startos/main.ts`. The API cannot change a setting supplied in the environment.

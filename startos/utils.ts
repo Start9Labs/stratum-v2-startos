@@ -1,4 +1,11 @@
-import { FileHelper, TOML, utils, z, type T } from '@start9labs/start-sdk'
+import {
+  ExtendedVersion,
+  FileHelper,
+  TOML,
+  utils,
+  z,
+  type T,
+} from '@start9labs/start-sdk'
 
 // Port the Translator Proxy listens on for SV1 miners (stratum+tcp).
 export const stratumPort = 34255
@@ -109,15 +116,19 @@ export const translatorEnv = {
   TPROXY__MONITORING_ADDRESS: `0.0.0.0:${monitoringPort}`,
 }
 
+// JD Client IPC must match the mounted node's Bitcoin Core major version.
+export const bitcoinCoreMajor = (packageVersion: string) =>
+  String(ExtendedVersion.parse(packageVersion).upstream.number[0])
+
 // Upstream merges unset BitcoinCoreIpc fields from the matching TOML variant.
-export const jdcEnv = (network: BitcoinNetwork) => ({
+export const jdcEnv = (network: BitcoinNetwork, coreMajor: string) => ({
   JDC__LISTENING_ADDRESS: `${jdcHost}:${jdcPort}`,
   JDC__MAX_SUPPORTED_VERSION: String(sv2Version),
   JDC__MIN_SUPPORTED_VERSION: String(sv2Version),
   JDC__AUTHORITY_PUBLIC_KEY: jdcAuthorityPublicKey,
   JDC__AUTHORITY_SECRET_KEY: jdcAuthoritySecretKey,
   JDC__MONITORING_ADDRESS: `${jdcHost}:${jdcMonitoringPort}`,
-  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: '31',
+  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: coreMajor,
   JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: network,
   JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: jdcDataDir,
 })
