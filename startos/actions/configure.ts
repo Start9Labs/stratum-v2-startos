@@ -18,7 +18,11 @@ import {
   bitcoinNetworks,
   defaultBitcoinNetwork,
   type BitcoinNetwork,
+  isCompatibleUserIdentity,
+  printableAsciiCharacter,
   rewardAddressFromScript,
+  withoutLegacyJdcCredentials,
+  withoutTranslatorUpstreamAliases,
 } from '../utils'
 
 const { InputSpec, Value, Variants } = sdk
@@ -43,13 +47,13 @@ const patterns = {
     description: i18n('Must be a Bitcoin address on the selected network.'),
   },
   jdcSignature: {
-    regex: '^[ -~]{1,32}$',
+    regex: `^${printableAsciiCharacter}{1,32}$`,
     description: i18n('Must be at most 32 printable ASCII characters.'),
   },
   username: {
-    regex: '^[^\\s"\\\\]{1,255}$',
+    regex: '^[!#-\\[\\]-~]{1,255}$',
     description: i18n(
-      'Must be at most 255 characters, with no spaces, quotes or backslashes.',
+      'Must be at most 255 printable ASCII characters, with no spaces, quotes or backslashes.',
     ),
   },
 }
@@ -88,6 +92,13 @@ const poolFields = {
     default: null,
     maxLength: 51,
     patterns: [patterns.poolAuthorityPubkey],
+  }),
+  removeIncompatibleFailovers: Value.toggle({
+    name: i18n('Remove Incompatible Failover Pools'),
+    description: i18n(
+      'Remove only failover pools whose usernames contain characters outside printable ASCII.',
+    ),
+    default: false,
   }),
 }
 
@@ -206,7 +217,7 @@ export const inputSpec = InputSpec.of({
   aggregateChannels: Value.toggle({
     name: i18n('Aggregate Channels'),
     description: i18n(
-      'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins.',
+      'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins and DMND.',
     ),
     default: defaultAggregateChannels,
   }),
@@ -279,9 +290,21 @@ async function readConfig() {
   }
 }
 
-function withPrimaryUpstream<A extends object>(existing: A[], primary: A): A[] {
+function withPrimaryUpstream<A extends { user_identity: string }>(
+  existing: A[],
+  primary: A,
+  removeIncompatibleFailovers: boolean,
+): A[] {
   const [previous, ...fallbacks] = existing
-  return [{ ...previous, ...primary }, ...fallbacks]
+  const compatible = fallbacks.filter(isCompatibleUserIdentity)
+  if (!removeIncompatibleFailovers && compatible.length !== fallbacks.length) {
+    throw new Error(
+      i18n(
+        'Correct the failover usernames in the TOML file or enable Remove Incompatible Failover Pools.',
+      ),
+    )
+  }
+  return [{ ...previous, ...primary }, ...compatible]
 }
 
 export function configuredTranslator(
@@ -302,8 +325,12 @@ export function configuredTranslator(
           authority_pubkey: jdcAuthorityPublicKey,
         }
   const upstreams = current?.upstreams ?? []
+  const saved =
+    c.selection === 'pool' || !current
+      ? current
+      : withoutTranslatorUpstreamAliases(current)
   return translatorToml.validate({
-    ...current,
+    ...saved,
     downstream_extranonce2_size: Math.trunc(input.extranonce2Size),
     aggregate_channels: input.aggregateChannels,
     downstream_difficulty_config: {
@@ -317,6 +344,7 @@ export function configuredTranslator(
     upstreams: withPrimaryUpstream(
       c.selection === 'pool' ? upstreams : upstreams.slice(0, 1),
       { ...primary, user_identity: input.username },
+      c.selection === 'pool' && c.value.removeIncompatibleFailovers,
     ),
   })
 }
@@ -329,7 +357,7 @@ export function configuredJdc(
   const upstreams = current?.upstreams ?? []
   const previous = upstreams[0]
   return jdcToml.validate({
-    ...current,
+    ...(current && withoutLegacyJdcCredentials(current)),
     shares_per_minute: input.sharesPerMinute,
     mode: c.selection === 'solo' ? 'SOLOMINING' : 'FULLTEMPLATE',
     jdc_signature: c.value.jdcSignature,
@@ -337,17 +365,21 @@ export function configuredJdc(
     upstreams:
       c.selection === 'solo'
         ? []
-        : withPrimaryUpstream(upstreams, {
-            authority_pubkey: c.value.poolAuthorityPubkey,
-            pool_address: c.value.poolAddress,
-            pool_port: c.value.poolPort,
-            jds_address:
-              previous?.pool_address === c.value.poolAddress
-                ? previous.jds_address || c.value.poolAddress
-                : c.value.poolAddress,
-            jds_port: c.value.jdsPort,
-            user_identity: input.username,
-          }),
+        : withPrimaryUpstream(
+            upstreams,
+            {
+              authority_pubkey: c.value.poolAuthorityPubkey,
+              pool_address: c.value.poolAddress,
+              pool_port: c.value.poolPort,
+              jds_address:
+                previous?.pool_address === c.value.poolAddress
+                  ? previous.jds_address || c.value.poolAddress
+                  : c.value.poolAddress,
+              jds_port: c.value.jdsPort,
+              user_identity: input.username,
+            },
+            c.value.removeIncompatibleFailovers,
+          ),
   })
 }
 

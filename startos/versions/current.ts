@@ -1,33 +1,92 @@
-import { VersionInfo } from '@start9labs/start-sdk'
+import { FileHelper, IMPOSSIBLE, VersionInfo, z } from '@start9labs/start-sdk'
+import { jdcToml } from '../fileModels/jdcToml'
+import { leaveMalformedToml, withoutLegacyJdcCredentials } from '../utils'
+
+const rawJdc = FileHelper.toml(jdcToml.path, z.looseObject({}))
 
 export const current = VersionInfo.of({
-  version: '0.9.2:6',
+  version: '0.10.0:0',
   releaseNotes: {
-    en_US: `Fixes submitting found blocks to Bitcoin Core 32.
+    en_US: `Updated Stratum V2 to 0.10.0.
 
-**Updating from a version older than 0.9.2:4**
+**Before updating**
 
-Stratum V2 now starts and reports what it is waiting for when Bitcoin is not installed, running or ready, then begins mining once it is. Bitcoin Network now offers Mainnet and Testnet4, which uses the separate Bitcoin (testnet4) service; a service set to Signet or Regtest now uses Mainnet. The reward address must belong to the selected network: if it does not, enter one in Configure to resume mining.`,
-    es_ES: `Corrige el envío de bloques encontrados a Bitcoin Core 32.
+- If you mine through DMND, turn on Aggregate Channels in Configure. With it off, this release cannot keep miners connected to DMND.
+- A username can now contain only printable ASCII characters. If yours has others, such as accented letters, a task asks you to enter a new one.
 
-**Si actualiza desde una versión anterior a la 0.9.2:4**
+**What's new**
 
-Stratum V2 ahora se inicia e indica qué está esperando cuando Bitcoin no está instalado, en ejecución o listo, y empieza a minar en cuanto lo está. Red de Bitcoin ahora ofrece Mainnet y Testnet4, que usa el servicio aparte Bitcoin (testnet4); un servicio configurado en Signet o Regtest pasa a usar Mainnet. La dirección de recompensa debe pertenecer a la red seleccionada: si no es así, introduce una en Configurar para reanudar el minado.`,
-    de_DE: `Behebt das Einreichen gefundener Blöcke bei Bitcoin Core 32.
+- When your preferred pool comes back after an outage, mining returns to it on its own. This also ends the solo fallback in Job Declaration with Pool.
+- The Monitoring API stays available while mining is interrupted, and \`/api/v1/state\` says why. Other responses changed format, so check any tool that reads them.
+- Pools that close idle connections no longer drop the service while no miner is connected.
 
-**Beim Update von einer Version vor 0.9.2:4**
+[Full release notes](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.10.0)`,
+    es_ES: `Stratum V2 actualizado a 0.10.0.
 
-Stratum V2 startet jetzt und zeigt an, worauf es wartet, wenn Bitcoin nicht installiert, gestartet oder bereit ist, und beginnt mit dem Mining, sobald es so weit ist. Bitcoin-Netzwerk bietet jetzt Mainnet und Testnet4, das den separaten Dienst Bitcoin (testnet4) nutzt; ein auf Signet oder Regtest eingestellter Dienst nutzt jetzt Mainnet. Die Belohnungsadresse muss zum gewählten Netzwerk gehören: Andernfalls gib unter Konfigurieren eine passende ein, um das Mining fortzusetzen.`,
-    pl_PL: `Naprawia przesyłanie znalezionych bloków do Bitcoin Core 32.
+**Antes de actualizar**
 
-**Aktualizacja z wersji starszej niż 0.9.2:4**
+- Si minas a través de DMND, activa Agregar canales en Configurar. Si está desactivado, esta versión no puede mantener los mineros conectados a DMND.
+- El nombre de usuario ahora solo puede contener caracteres ASCII imprimibles. Si el tuyo tiene otros, como letras acentuadas, una tarea te pedirá uno nuevo.
 
-Stratum V2 uruchamia się teraz i pokazuje, na co czeka, gdy Bitcoin nie jest zainstalowany, uruchomiony ani gotowy, a zaczyna kopać, gdy tylko będzie. Sieć Bitcoin oferuje teraz Mainnet i Testnet4, który korzysta z osobnej usługi Bitcoin (testnet4); usługa ustawiona na Signet lub Regtest używa teraz Mainnet. Adres nagrody musi należeć do wybranej sieci: jeśli nie należy, wpisz właściwy w akcji Konfiguruj, aby wznowić kopanie.`,
-    fr_FR: `Corrige la soumission des blocs trouvés à Bitcoin Core 32.
+**Novedades**
 
-**Mise à jour depuis une version antérieure à 0.9.2:4**
+- Cuando tu pool preferido vuelve tras una caída, el minado regresa a él por sí solo. Esto también pone fin al minado en solitario de respaldo en Declaración de Trabajo con Pool.
+- La API de monitoreo sigue disponible mientras el minado está interrumpido, y \`/api/v1/state\` indica el motivo. Otras respuestas cambiaron de formato, así que revisa las herramientas que las lean.
+- Los pools que cierran conexiones inactivas ya no desconectan el servicio mientras no hay ningún minero conectado.
 
-Stratum V2 démarre désormais et indique ce qu'il attend lorsque Bitcoin n'est pas installé, démarré ou prêt, puis commence à miner dès qu'il l'est. Réseau Bitcoin propose désormais Mainnet et Testnet4, qui utilise le service distinct Bitcoin (testnet4) ; un service réglé sur Signet ou Regtest utilise désormais Mainnet. L'adresse de récompense doit appartenir au réseau sélectionné : sinon, saisissez-en une dans Configurer pour reprendre le minage.`,
+[Notas de la versión completas](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.10.0)`,
+    de_DE: `Stratum V2 auf 0.10.0 aktualisiert.
+
+**Vor dem Update**
+
+- Wenn du über DMND minst, aktiviere „Kanäle bündeln“ unter Konfigurieren. Ist es ausgeschaltet, kann diese Version Miner nicht mit DMND verbunden halten.
+- Ein Benutzername darf jetzt nur noch druckbare ASCII-Zeichen enthalten. Enthält deiner andere, etwa Umlaute, fordert dich eine Aufgabe auf, einen neuen einzugeben.
+
+**Neu**
+
+- Ist dein bevorzugter Pool nach einem Ausfall wieder erreichbar, kehrt das Mining von selbst zu ihm zurück. Das beendet auch das ersatzweise Solo-Mining bei Job Declaration mit Pool.
+- Die Monitoring-API bleibt verfügbar, während das Mining unterbrochen ist, und \`/api/v1/state\` nennt den Grund. Andere Antworten haben ein neues Format; prüfe Werkzeuge, die sie auslesen.
+- Pools, die ungenutzte Verbindungen schließen, trennen den Dienst nicht mehr, während kein Miner verbunden ist.
+
+[Vollständige Versionshinweise](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.10.0)`,
+    pl_PL: `Zaktualizowano Stratum V2 do 0.10.0.
+
+**Przed aktualizacją**
+
+- Jeśli kopiesz przez DMND, włącz opcję „Agreguj kanały” w akcji Konfiguruj. Gdy jest wyłączona, ta wersja nie utrzymuje połączenia koparek z DMND.
+- Nazwa użytkownika może teraz zawierać tylko drukowalne znaki ASCII. Jeśli Twoja zawiera inne, na przykład polskie litery, zadanie poprosi o podanie nowej.
+
+**Nowości**
+
+- Gdy preferowana pula wróci po awarii, kopanie samo do niej powraca. Kończy to również zastępcze kopanie solo w trybie Deklaracja Zadań z Pulą.
+- API monitorowania pozostaje dostępne, gdy kopanie jest przerwane, a \`/api/v1/state\` podaje przyczynę. Format innych odpowiedzi się zmienił, więc sprawdź narzędzia, które je odczytują.
+- Pule zamykające bezczynne połączenia nie rozłączają już usługi, gdy żadna koparka nie jest podłączona.
+
+[Pełne informacje o wydaniu](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.10.0)`,
+    fr_FR: `Stratum V2 mis à jour vers 0.10.0.
+
+**Avant la mise à jour**
+
+- Si vous minez via DMND, activez Agréger les canaux dans Configurer. Sans cela, cette version ne peut pas maintenir les mineurs connectés à DMND.
+- Un nom d'utilisateur ne peut plus contenir que des caractères ASCII imprimables. Si le vôtre en contient d'autres, comme des lettres accentuées, une tâche vous en demande un nouveau.
+
+**Nouveautés**
+
+- Lorsque votre pool préféré revient après une panne, le minage y retourne de lui-même. Cela met aussi fin au minage solo de repli en Déclaration de Travaux avec Pool.
+- L'API de supervision reste disponible pendant une interruption du minage, et \`/api/v1/state\` en donne la raison. Le format d'autres réponses a changé : vérifiez les outils qui les lisent.
+- Les pools qui ferment les connexions inactives ne déconnectent plus le service lorsqu'aucun mineur n'est connecté.
+
+[Notes de version complètes](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.10.0)`,
   },
-  migrations: {},
+  migrations: {
+    up: async ({ effects }) => {
+      await rawJdc
+        .update(
+          effects,
+          (config) => config && withoutLegacyJdcCredentials(config),
+        )
+        .catch(leaveMalformedToml)
+    },
+    down: IMPOSSIBLE,
+  },
 })

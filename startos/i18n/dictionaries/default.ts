@@ -15,12 +15,14 @@ const dict = {
   'The Job Declaration Client is ready': 14,
   'The Job Declaration Client is not ready': 15,
   'Run Configure and enter a reward address for the selected Bitcoin network.': 16,
+  'Run Configure to route sovereign mining through the local JD Client.': 17,
 
   // dependencies.ts
   'Sovereign mining reads block templates from Bitcoin over its IPC socket.': 20,
 
   // init/taskRequireConfigure.ts
   'Choose a mining mode and connection details before starting.': 30,
+  'Every saved pool username must use printable ASCII. In Configure, update the main username or remove incompatible failover pools.': 31,
 
   // actions/configure.ts
   Configure: 40,
@@ -54,12 +56,15 @@ const dict = {
   'Extranonce2 Size': 71,
   'Downstream extranonce2 size in bytes. CGminer accepts at most 8.': 72,
   'Aggregate Channels': 73,
-  'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins.': 74,
+  'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins and DMND.': 74,
   'Must be a hostname or IP address, without a port.': 75,
   'Must be a Stratum V2 authority public key: 51 base58 characters.': 76,
   'Must be a Bitcoin address on the selected network.': 77,
   'Must be at most 32 printable ASCII characters.': 78,
-  'Must be at most 255 characters, with no spaces, quotes or backslashes.': 79,
+  'Must be at most 255 printable ASCII characters, with no spaces, quotes or backslashes.': 79,
+  'Remove Incompatible Failover Pools': 88,
+  'Remove only failover pools whose usernames contain characters outside printable ASCII.': 89,
+  'Correct the failover usernames in the TOML file or enable Remove Incompatible Failover Pools.': 90,
 
   // main.ts: the Bitcoin health check
   Bitcoin: 80,

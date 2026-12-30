@@ -30,7 +30,6 @@ const templateProviderShape = z.looseObject({
 
 // Mining settings only; the host's settings come from jdcEnv.
 const shape = z.looseObject({
-  cert_validity_sec: z.number().int().catch(3600),
   shares_per_minute: tomlNumber.catch(defaultSharesPerMinute),
   share_batch_size: z.number().int().catch(10),
   // SOLOMINING mines to the user's own address with no pool; FULLTEMPLATE
@@ -42,6 +41,12 @@ const shape = z.looseObject({
   supported_downstream_extensions: z
     .array(z.number())
     .catch([workerHashrateExtension]),
+  reserved_downstream_rollable_extranonce_size: z
+    .number()
+    .int()
+    .min(0)
+    .max(30)
+    .catch(8),
   monitoring_cache_refresh_secs: z.number().int().nonnegative().catch(15),
   upstreams: z.array(upstreamShape).catch([]),
   template_provider_type: templateProviderShape.catch(() =>
