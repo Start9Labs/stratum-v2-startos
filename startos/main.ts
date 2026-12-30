@@ -10,7 +10,6 @@ import { sdk } from './sdk'
 import {
   bitcoindIpcMount,
   bitcoindSocketName,
-  bitcoinCoreMajor,
   bitcoinNetworks,
   testnetIpcVersions,
   testnetRegistryUrl,
@@ -18,6 +17,7 @@ import {
   jdcPort,
   type BitcoinNetwork,
   readWatchedToml,
+  reservedExtranonceSize,
   rewardAddressFromScript,
   stratumPort,
   translatorEnv,
@@ -140,6 +140,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
     )
   }
 
+  const extranonceSize = reservedExtranonceSize(
+    jdc.reserved_downstream_rollable_extranonce_size,
+    translator,
+  )
+
   const bitcoinSocket = `${bitcoindIpcMount}/${bitcoindSocketName}`
   const jdcSub = sdk.SubContainer.of(
     effects,
@@ -186,17 +191,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
           if (!socket.isSocket()) {
             throw new Error(`Expected a Bitcoin IPC socket at ${bitcoinSocket}`)
           }
-          const installed = (
-            await dependencies.check(effects, [dependencyId])
-          ).infoFor(dependencyId).result.installedVersion
-          if (!installed) {
-            throw new Error(`No installed Bitcoin version for ${dependencyId}`)
-          }
           return {
             command: ['/app/jd_client_sv2', '-c', '/data/jdc.toml'] as const,
             cwd: '/app',
             env: {
-              ...jdcEnv(network, bitcoinCoreMajor(installed)),
+              ...jdcEnv(network, extranonceSize),
               // A daemon launch must use the checked payout despite concurrent edits.
               JDC__COINBASE_REWARD_SCRIPT: rewardScript,
             },

@@ -1,14 +1,8 @@
-import {
-  FileHelper,
-  IMPOSSIBLE,
-  TOML,
-  VersionInfo,
-  z,
-} from '@start9labs/start-sdk'
+import { FileHelper, IMPOSSIBLE, VersionInfo, z } from '@start9labs/start-sdk'
 import { jdcToml } from '../fileModels/jdcToml'
 import { storeJson } from '../fileModels/storeJson'
 import { translatorToml } from '../fileModels/translatorToml'
-import { bitcoinNetworkSchema } from '../utils'
+import { bitcoinNetworkSchema, leaveMalformedToml } from '../utils'
 
 // Host settings 0.9.2:3 wrote into the TOMLs; they now come from the environment.
 const translatorHostKeys = [
@@ -37,10 +31,6 @@ const without = (value: Record<string, unknown>, keys: string[]) =>
   Object.fromEntries(
     Object.entries(value).filter(([key]) => !keys.includes(key)),
   )
-
-function leaveMalformedToml(error: unknown) {
-  if (!(error instanceof TOML.TomlError)) throw error
-}
 
 export const v_0_9_2_4 = VersionInfo.of({
   version: '0.9.2:4',

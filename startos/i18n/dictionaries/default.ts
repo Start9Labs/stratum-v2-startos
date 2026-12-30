@@ -21,6 +21,7 @@ const dict = {
 
   // init/taskRequireConfigure.ts
   'Choose a mining mode and connection details before starting.': 30,
+  'Your username contains characters that Stratum V2 no longer accepts. Enter one that uses only printable ASCII characters.': 31,
 
   // actions/configure.ts
   Configure: 40,
@@ -54,12 +55,12 @@ const dict = {
   'Extranonce2 Size': 71,
   'Downstream extranonce2 size in bytes. CGminer accepts at most 8.': 72,
   'Aggregate Channels': 73,
-  'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins.': 74,
+  'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins and DMND.': 74,
   'Must be a hostname or IP address, without a port.': 75,
   'Must be a Stratum V2 authority public key: 51 base58 characters.': 76,
   'Must be a Bitcoin address on the selected network.': 77,
   'Must be at most 32 printable ASCII characters.': 78,
-  'Must be at most 255 characters, with no spaces, quotes or backslashes.': 79,
+  'Must be at most 255 printable ASCII characters, with no spaces, quotes or backslashes.': 79,
 
   // main.ts: the Bitcoin health check
   Bitcoin: 80,

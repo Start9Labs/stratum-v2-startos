@@ -47,9 +47,9 @@ const patterns = {
     description: i18n('Must be at most 32 printable ASCII characters.'),
   },
   username: {
-    regex: '^[^\\s"\\\\]{1,255}$',
+    regex: '^[!#-\\[\\]-~]{1,255}$',
     description: i18n(
-      'Must be at most 255 characters, with no spaces, quotes or backslashes.',
+      'Must be at most 255 printable ASCII characters, with no spaces, quotes or backslashes.',
     ),
   },
 }
@@ -206,7 +206,7 @@ export const inputSpec = InputSpec.of({
   aggregateChannels: Value.toggle({
     name: i18n('Aggregate Channels'),
     description: i18n(
-      'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins.',
+      'Share a single upstream channel across all miners. Enable for pools that require it, such as Braiins and DMND.',
     ),
     default: defaultAggregateChannels,
   }),

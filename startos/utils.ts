@@ -1,11 +1,4 @@
-import {
-  ExtendedVersion,
-  FileHelper,
-  TOML,
-  utils,
-  z,
-  type T,
-} from '@start9labs/start-sdk'
+import { FileHelper, TOML, utils, z, type T } from '@start9labs/start-sdk'
 
 // Port the Translator Proxy listens on for SV1 miners (stratum+tcp).
 export const stratumPort = 34255
@@ -56,17 +49,23 @@ export async function readWatchedToml<A>(
   return value
 }
 
+export function leaveMalformedToml(error: unknown) {
+  if (!(error instanceof TOML.TomlError)) throw error
+}
+
 export const sv2Version = 2
 
 // SV2 extension 0x0002, Worker-Specific Hashrate Tracking.
 export const workerHashrateExtension = 0x0002
 
-// SRI's well-known JD Client authority keypair (the translator authenticates the
-// local JDC with this; not a secret — it's the published SRI default).
+// SRI's published development credentials, valid until 2106 and not a secret. The
+// certificate is the authority's signature over the static key, so all three
+// change together; the translator authenticates the local JDC with the authority.
 export const jdcAuthorityPublicKey =
   '9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72'
-export const jdcAuthoritySecretKey =
-  'mkDLTBBRxdBv998612qipDYoTK3YUrqLe8uWw7gu3iXbSrn2n'
+const jdcStaticPrivateKey = '2Zdzjqd9c7EB4C9FBuqyDNzErruL4DNrJHoL5jhdE6QVArUTR8'
+const jdcCertificate =
+  '11HpWbvGUzBwSTTVZMX6Dc1bVAupxFfvzkFqWfcQzXwVWWeCFQ6rQTDtrNbv4ncSx11gBb1trRbuhuCuXNptqbQBHnyx4VJKULV9e4AWew'
 
 // Bitcoin's IPC directory, mounted read-only. It holds `bitcoin-core.sock`,
 // but the JD Client resolves its socket as `${dataDir}/[network/]node.sock`, so
@@ -116,19 +115,33 @@ export const translatorEnv = {
   TPROXY__MONITORING_ADDRESS: `0.0.0.0:${monitoringPort}`,
 }
 
-// JD Client IPC must match the mounted node's Bitcoin Core major version.
-export const bitcoinCoreMajor = (packageVersion: string) =>
-  String(ExtendedVersion.parse(packageVersion).upstream.number[0])
+// Bytes the Translator Proxy adds to a miner's extranonce2 in an aggregated channel.
+const aggregatedPrefixBytes = 2
+
+// The JD Client refuses a channel that needs more than it reserved upstream.
+export const reservedExtranonceSize = (
+  configured: number,
+  translator: {
+    downstream_extranonce2_size: number
+    aggregate_channels: boolean
+  },
+) =>
+  Math.max(
+    configured,
+    translator.downstream_extranonce2_size +
+      (translator.aggregate_channels ? aggregatedPrefixBytes : 0),
+  )
 
 // Upstream merges unset BitcoinCoreIpc fields from the matching TOML variant.
-export const jdcEnv = (network: BitcoinNetwork, coreMajor: string) => ({
+export const jdcEnv = (network: BitcoinNetwork, extranonceSize: number) => ({
   JDC__LISTENING_ADDRESS: `${jdcHost}:${jdcPort}`,
   JDC__MAX_SUPPORTED_VERSION: String(sv2Version),
   JDC__MIN_SUPPORTED_VERSION: String(sv2Version),
   JDC__AUTHORITY_PUBLIC_KEY: jdcAuthorityPublicKey,
-  JDC__AUTHORITY_SECRET_KEY: jdcAuthoritySecretKey,
+  JDC__STATIC_PRIVATE_KEY: jdcStaticPrivateKey,
+  JDC__CERTIFICATE: jdcCertificate,
   JDC__MONITORING_ADDRESS: `${jdcHost}:${jdcMonitoringPort}`,
-  JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: coreMajor,
+  JDC__RESERVED_DOWNSTREAM_ROLLABLE_EXTRANONCE_SIZE: String(extranonceSize),
   JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: network,
   JDC__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: jdcDataDir,
 })
