@@ -1,6 +1,6 @@
 import { FileHelper, IMPOSSIBLE, VersionInfo, z } from '@start9labs/start-sdk'
 import { jdcToml } from '../fileModels/jdcToml'
-import { leaveMalformedToml } from '../utils'
+import { leaveMalformedToml, withoutLegacyJdcCredentials } from '../utils'
 
 const rawJdc = FileHelper.toml(jdcToml.path, z.looseObject({}))
 
@@ -79,14 +79,12 @@ export const current = VersionInfo.of({
 [Notes de version complètes](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.10.0)`,
   },
   migrations: {
-    // The JD Client refuses to start while either key is present.
     up: async ({ effects }) => {
       await rawJdc
-        .update(effects, (config) => {
-          if (!config) return null
-          const { cert_validity_sec, authority_secret_key, ...rest } = config
-          return rest
-        })
+        .update(
+          effects,
+          (config) => config && withoutLegacyJdcCredentials(config),
+        )
         .catch(leaveMalformedToml)
     },
     down: IMPOSSIBLE,

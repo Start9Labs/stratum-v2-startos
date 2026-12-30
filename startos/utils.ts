@@ -13,6 +13,23 @@ export const jdcMonitoringPort = 9091
 
 export const defaultSharesPerMinute = 6
 
+export const printableAsciiCharacter = '[ -~]'
+const printableAscii = new RegExp(`^${printableAsciiCharacter}*$`)
+
+export const isCompatibleUserIdentity = ({
+  user_identity,
+}: {
+  user_identity: string
+}) => printableAscii.test(user_identity)
+
+// Any other upstream in a sovereign mode would bypass the JD Client.
+export const isRoutedThroughJdc = (
+  upstreams: { address: string; port: number }[],
+) =>
+  upstreams.length === 1 &&
+  upstreams[0].address === jdcHost &&
+  upstreams[0].port === jdcPort
+
 export function rewardAddressFromScript(script: string | undefined) {
   const match = script?.match(
     /^addr(?:\(([^()]*)\)|\{([^{}]*)\})(?:#[a-z0-9]{8})?$/,
@@ -66,6 +83,14 @@ export const jdcAuthorityPublicKey =
 const jdcStaticPrivateKey = '2Zdzjqd9c7EB4C9FBuqyDNzErruL4DNrJHoL5jhdE6QVArUTR8'
 const jdcCertificate =
   '11HpWbvGUzBwSTTVZMX6Dc1bVAupxFfvzkFqWfcQzXwVWWeCFQ6rQTDtrNbv4ncSx11gBb1trRbuhuCuXNptqbQBHnyx4VJKULV9e4AWew'
+
+// The JD Client refuses to load either legacy Noise setting.
+export function withoutLegacyJdcCredentials<A extends Record<string, unknown>>(
+  config: A,
+) {
+  const { cert_validity_sec, authority_secret_key, ...current } = config
+  return current
+}
 
 // Bitcoin's IPC directory, mounted read-only. It holds `bitcoin-core.sock`,
 // but the JD Client resolves its socket as `${dataDir}/[network/]node.sock`, so

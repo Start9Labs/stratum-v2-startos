@@ -33,11 +33,13 @@ Solo and Job Declaration with Pool both mine from your own node, so **install Bi
 
 ### Monitoring
 
-The **Stratum Server** health check turns green once the upstream connection is established and your miners can connect. In sovereign modes, the **Bitcoin** check tells you if Bitcoin needs to be installed, updated, started, or configured for IPC. Stratum V2 stays running while it waits for Bitcoin and starts mining once the **Job Declaration Client** and translator are ready. The **Monitoring API** interface serves hashrate and share statistics, and the service logs show miners connecting and submitting shares.
+The **Stratum Server** health check turns green once the upstream connection is established and your miners can connect. In sovereign modes, the **Bitcoin** check tells you if Bitcoin needs to be installed, updated, started, or configured for IPC. Stratum V2 stays running while it waits for Bitcoin and starts mining once the **Job Declaration Client** and translator are ready. The **Monitoring API** interface reports why the translator is waiting at `/api/v1/state` and serves hashrate and share statistics when mining. The service logs show miners connecting and submitting shares.
 
 ### Configure
 
-Run **Configure** again at any time to switch modes or change connection details. The service picks up the new settings and reconnects. If you added failover pools directly in the configuration files, switching to a sovereign mode removes Translator Proxy fallbacks, and switching to Solo removes Job Declarator Client fallbacks.
+Run **Configure** again at any time to switch modes or change connection details. The service picks up the new settings and reconnects. Enable **Aggregate Channels** for DMND.
+
+All pool usernames, including failover usernames, must use printable ASCII. If a failover username is incompatible, correct it in the configuration file or enable **Remove Incompatible Failover Pools** in Configure. Only incompatible failover entries are removed by this setting. Switching to a sovereign mode removes Translator Proxy fallbacks, and switching to Solo removes Job Declarator Client fallbacks.
 
 ## Limitations
 

@@ -1,13 +1,16 @@
 import { configure } from '../actions/configure'
+import { jdcToml } from '../fileModels/jdcToml'
+import { storeJson } from '../fileModels/storeJson'
 import { translatorToml } from '../fileModels/translatorToml'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
-import { leaveMalformedToml } from '../utils'
+import {
+  isCompatibleUserIdentity,
+  isRoutedThroughJdc,
+  leaveMalformedToml,
+} from '../utils'
 
 export const requireConfigureReplayId = 'require-configure'
-
-// The apps refuse to start with any other character in a user identity.
-const printableAscii = /^[ -~]*$/
 
 export const taskRequireConfigure = sdk.setupOnInit(async (effects, kind) => {
   if (kind === 'install') {
@@ -19,16 +22,38 @@ export const taskRequireConfigure = sdk.setupOnInit(async (effects, kind) => {
     })
     return
   }
+  const mode = await storeJson.read((store) => store.mode).once()
+  if (!mode) return
+
   const translator = await translatorToml
     .read()
     .once()
     .catch(leaveMalformedToml)
-  const username = translator?.upstreams[0]?.user_identity
-  if (username && !printableAscii.test(username)) {
+  const jdc =
+    mode === 'pool'
+      ? null
+      : await jdcToml.read().once().catch(leaveMalformedToml)
+  // Both apps validate every saved upstream before connecting to any of them.
+  const upstreams = [
+    ...(translator?.upstreams ?? []),
+    ...(jdc?.upstreams ?? []),
+  ]
+  if (!upstreams.every(isCompatibleUserIdentity)) {
     await sdk.action.createOwnTask(effects, configure, 'critical', {
       replayId: requireConfigureReplayId,
       reason: i18n(
-        'Your username contains characters that Stratum V2 no longer accepts. Enter one that uses only printable ASCII characters.',
+        'Every saved pool username must use printable ASCII. In Configure, update the main username or remove incompatible failover pools.',
+      ),
+    })
+  } else if (
+    mode !== 'pool' &&
+    translator &&
+    !isRoutedThroughJdc(translator.upstreams)
+  ) {
+    await sdk.action.createOwnTask(effects, configure, 'critical', {
+      replayId: requireConfigureReplayId,
+      reason: i18n(
+        'Run Configure to route sovereign mining through the local JD Client.',
       ),
     })
   }

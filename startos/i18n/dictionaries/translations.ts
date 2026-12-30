@@ -14,11 +14,12 @@ export default {
     14: 'El Cliente de Declaración de Trabajo está listo',
     15: 'El Cliente de Declaración de Trabajo no está listo',
     16: 'Abre Configurar e introduce una dirección de recompensa de la red de Bitcoin seleccionada.',
+    17: 'Abre Configurar para dirigir el minado soberano a través del cliente JD local.',
 
     20: 'La minería soberana lee plantillas de bloque desde Bitcoin por su socket IPC.',
 
     30: 'Elige un modo de minería y los datos de conexión antes de iniciar.',
-    31: 'Tu nombre de usuario contiene caracteres que Stratum V2 ya no acepta. Introduce uno que solo use caracteres ASCII imprimibles.',
+    31: 'Todos los nombres de usuario guardados deben usar caracteres ASCII imprimibles. En Configurar, actualiza el nombre principal o quita los pools de respaldo incompatibles.',
 
     40: 'Configurar',
     41: 'Define el modo de minería y los datos de conexión.',
@@ -65,6 +66,9 @@ export default {
     85: 'Completa la tarea de Bitcoin para habilitar IPC.',
     86: 'Esperando a que Bitcoin esté listo.',
     87: 'Añade el registro ${url} en Sistema → Registros y luego instala o actualiza Bitcoin (testnet4): ${v31} o posterior en 31.x, o ${v32} o posterior',
+    88: 'Quitar pools de respaldo incompatibles',
+    89: 'Quita solo los pools de respaldo cuyos nombres de usuario contienen caracteres que no son ASCII imprimibles.',
+    90: 'Corrige los nombres de usuario de respaldo en el archivo TOML o activa Quitar pools de respaldo incompatibles.',
   },
   de_DE: {
     0: 'Stratum',
@@ -79,11 +83,12 @@ export default {
     14: 'Der Job-Declaration-Client ist bereit',
     15: 'Der Job-Declaration-Client ist nicht bereit',
     16: 'Öffne Konfigurieren und gib eine Belohnungsadresse für das gewählte Bitcoin-Netzwerk ein.',
+    17: 'Leite souveränes Mining unter Konfigurieren über den lokalen JD-Client.',
 
     20: 'Souveränes Mining liest Block-Vorlagen über den IPC-Socket von Bitcoin.',
 
     30: 'Wähle vor dem Start einen Mining-Modus und die Verbindungsdaten.',
-    31: 'Dein Benutzername enthält Zeichen, die Stratum V2 nicht mehr akzeptiert. Gib einen ein, der nur druckbare ASCII-Zeichen verwendet.',
+    31: 'Alle gespeicherten Benutzernamen müssen aus druckbaren ASCII-Zeichen bestehen. Ändere unter Konfigurieren den Hauptbenutzernamen oder entferne inkompatible Ersatzpools.',
 
     40: 'Konfigurieren',
     41: 'Lege den Mining-Modus und die Verbindungsdaten fest.',
@@ -130,6 +135,9 @@ export default {
     85: 'Schließe die Aufgabe von Bitcoin ab, um IPC zu aktivieren.',
     86: 'Warte, bis Bitcoin bereit ist.',
     87: 'Füge die Registry ${url} unter System → Registrys hinzu und installiere oder aktualisiere dann Bitcoin (testnet4): ${v31} oder neuer bei 31.x, oder ${v32} oder neuer',
+    88: 'Inkompatible Ersatzpools entfernen',
+    89: 'Entfernt nur Ersatzpools mit Benutzernamen, die nicht ausschließlich aus druckbaren ASCII-Zeichen bestehen.',
+    90: 'Korrigiere die Benutzernamen der Ersatzpools in der TOML-Datei oder aktiviere „Inkompatible Ersatzpools entfernen“.',
   },
   pl_PL: {
     0: 'Stratum',
@@ -144,11 +152,12 @@ export default {
     14: 'Klient Deklaracji Zadań jest gotowy',
     15: 'Klient Deklaracji Zadań nie jest gotowy',
     16: 'Otwórz akcję Konfiguruj i wpisz adres nagrody w wybranej sieci Bitcoin.',
+    17: 'Użyj akcji Konfiguruj, aby skierować suwerenne wydobycie przez lokalnego klienta JD.',
 
     20: 'Suwerenne wydobycie odczytuje szablony bloków z Bitcoina przez gniazdo IPC.',
 
     30: 'Wybierz tryb wydobycia i dane połączenia przed uruchomieniem.',
-    31: 'Twoja nazwa użytkownika zawiera znaki, których Stratum V2 już nie akceptuje. Wpisz nazwę złożoną wyłącznie z drukowalnych znaków ASCII.',
+    31: 'Wszystkie zapisane nazwy użytkownika muszą używać drukowalnych znaków ASCII. W akcji Konfiguruj zmień główną nazwę lub usuń niezgodne pule zapasowe.',
 
     40: 'Konfiguruj',
     41: 'Ustaw tryb wydobycia i dane połączenia.',
@@ -195,6 +204,9 @@ export default {
     85: 'Wykonaj zadanie Bitcoina, aby włączyć IPC.',
     86: 'Czekanie, aż Bitcoin będzie gotowy.',
     87: 'Dodaj rejestr ${url} w Ustawienia → Rejestry, a następnie zainstaluj lub zaktualizuj Bitcoin (testnet4): ${v31} lub nowszy w linii 31.x albo ${v32} lub nowszy',
+    88: 'Usuń niezgodne pule zapasowe',
+    89: 'Usuwa tylko pule zapasowe, których nazwy użytkownika zawierają znaki spoza drukowalnego ASCII.',
+    90: 'Popraw nazwy użytkownika pul zapasowych w pliku TOML lub włącz opcję „Usuń niezgodne pule zapasowe”.',
   },
   fr_FR: {
     0: 'Stratum',
@@ -209,11 +221,12 @@ export default {
     14: 'Le Client de Déclaration de Travaux est prêt',
     15: "Le Client de Déclaration de Travaux n'est pas prêt",
     16: 'Ouvrez Configurer et saisissez une adresse de récompense du réseau Bitcoin sélectionné.',
+    17: 'Dans Configurer, faites passer le minage souverain par le client JD local.',
 
     20: 'Le minage souverain lit les modèles de bloc depuis Bitcoin via sa socket IPC.',
 
     30: 'Choisissez un mode de minage et les détails de connexion avant de démarrer.',
-    31: "Votre nom d'utilisateur contient des caractères que Stratum V2 n'accepte plus. Saisissez-en un qui n'utilise que des caractères ASCII imprimables.",
+    31: 'Tous les noms d’utilisateur enregistrés doivent utiliser des caractères ASCII imprimables. Dans Configurer, modifiez le nom principal ou supprimez les pools de secours incompatibles.',
 
     40: 'Configurer',
     41: 'Définissez le mode de minage et les détails de connexion.',
@@ -260,5 +273,8 @@ export default {
     85: "Effectuez la tâche de Bitcoin pour activer l'IPC.",
     86: 'En attente que Bitcoin soit prêt.',
     87: 'Ajoutez le registre ${url} dans Système → Registres, puis installez ou mettez à jour Bitcoin (testnet4) : ${v31} ou ultérieure en 31.x, ou ${v32} ou ultérieure',
+    88: 'Supprimer les pools de secours incompatibles',
+    89: 'Supprime uniquement les pools de secours dont le nom d’utilisateur contient des caractères hors de l’ASCII imprimable.',
+    90: 'Corrigez les noms d’utilisateur des pools de secours dans le fichier TOML ou activez « Supprimer les pools de secours incompatibles ».',
   },
 } satisfies Record<string, LangDict>

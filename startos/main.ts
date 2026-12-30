@@ -1,4 +1,4 @@
-import type { T } from '@start9labs/start-sdk'
+import { utils, type T } from '@start9labs/start-sdk'
 import { manifest as bitcoinManifest } from 'bitcoin-core-startos/startos/manifest'
 import { stat } from 'fs/promises'
 import { dependencies, ipcReplayId, raiseIpcTask } from './dependencies'
@@ -16,6 +16,7 @@ import {
   jdcEnv,
   jdcPort,
   type BitcoinNetwork,
+  isRoutedThroughJdc,
   readWatchedToml,
   reservedExtranonceSize,
   rewardAddressFromScript,
@@ -28,7 +29,6 @@ type BitcoinManifest = Omit<typeof bitcoinManifest, 'id'> & {
   id: (typeof bitcoinNetworks)[BitcoinNetwork]['dependencyId']
 }
 
-// Bitcoin readiness gates the mining daemons, not the service.
 async function bitcoinReady(effects: T.Effects, network: BitcoinNetwork) {
   const id = bitcoinNetworks[network].dependencyId
   const deps = await dependencies.check(effects, [id])
@@ -91,34 +91,44 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   // The translator never needs Bitcoin's socket, so it runs in a subcontainer
   // without that mount; subcontainers share one network namespace.
-  const translatorDaemon = {
-    subcontainer: sdk.SubContainer.of(
-      effects,
-      { imageId: 'sv2' },
-      data,
-      'translator-sub',
-    ),
-    exec: {
-      command: ['/app/translator_sv2', '-c', '/data/translator.toml'] as const,
-      cwd: '/app',
-      env: translatorEnv,
-    },
-    ready: {
-      display: i18n('Stratum Server'),
-      gracePeriod: 15_000,
-      fn: () =>
-        sdk.healthCheck.checkPortListening(effects, stratumPort, {
-          successMessage: i18n('The Stratum server is ready'),
-          errorMessage: i18n('The Stratum server is not ready'),
-        }),
-    },
-  }
-
-  if (mode === 'pool') {
-    return sdk.Daemons.of(effects).addDaemon('translator', {
-      ...translatorDaemon,
+  const withTranslator = (context: T.Effects) =>
+    sdk.Daemons.of(context).addDaemon('translator', {
+      subcontainer: sdk.SubContainer.of(
+        context,
+        { imageId: 'sv2' },
+        data,
+        'translator-sub',
+      ),
+      exec: {
+        command: [
+          '/app/translator_sv2',
+          '-c',
+          '/data/translator.toml',
+        ] as const,
+        cwd: '/app',
+        env: translatorEnv,
+      },
+      ready: {
+        display: i18n('Stratum Server'),
+        gracePeriod: 15_000,
+        fn: () =>
+          sdk.healthCheck.checkPortListening(effects, stratumPort, {
+            successMessage: i18n('The Stratum server is ready'),
+            errorMessage: i18n('The Stratum server is not ready'),
+          }),
+      },
+      // Monitoring stays available while the translator waits for an upstream.
       requires: [],
     })
+
+  if (mode === 'pool') return withTranslator(effects)
+
+  if (!isRoutedThroughJdc(translator.upstreams)) {
+    throw new Error(
+      i18n(
+        'Run Configure to route sovereign mining through the local JD Client.',
+      ),
+    )
   }
 
   const jdc = await readWatchedToml(jdcToml, effects)
@@ -146,12 +156,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
   )
 
   const bitcoinSocket = `${bitcoindIpcMount}/${bitcoindSocketName}`
-  const jdcSub = sdk.SubContainer.of(
-    effects,
-    { imageId: 'sv2' },
-    data,
-    'jdc-sub',
-  )
   const bitcoinIpc = sdk.Mounts.of().mountDependency<BitcoinManifest>({
     dependencyId,
     volumeId: 'main',
@@ -160,61 +164,75 @@ export const main = sdk.setupMain(async ({ effects }) => {
     readonly: true,
   })
 
-  return sdk.Daemons.of(effects)
-    .addHealthCheck('bitcoin', {
-      ready: {
-        display: i18n('Bitcoin'),
-        fn: () => bitcoinReady(effects, network),
-      },
-      requires: [],
-    })
-    .addOneshot('link-ipc-socket', {
-      subcontainer: jdcSub,
-      exec: {
-        command: [
-          'sh',
-          '-c',
-          `mkdir -p "$(dirname "${socketLink}")" && ln -sfn "${bitcoinSocket}" "${socketLink}"`,
-        ],
-        user: 'root',
-      },
-      requires: ['bitcoin'],
-    })
-    .addDaemon('jdc', {
-      subcontainer: jdcSub,
-      exec: {
-        fn: async (subcontainer, signal) => {
-          // A JD Client retry must bind Bitcoin's current IPC directory.
-          await subcontainer.mount(bitcoinIpc)
-          signal.throwIfAborted()
-          const socket = await stat(await subcontainer.subpath(bitcoinSocket))
-          if (!socket.isSocket()) {
-            throw new Error(`Expected a Bitcoin IPC socket at ${bitcoinSocket}`)
-          }
-          return {
-            command: ['/app/jd_client_sv2', '-c', '/data/jdc.toml'] as const,
-            cwd: '/app',
-            env: {
-              ...jdcEnv(network, extranonceSize),
-              // A daemon launch must use the checked payout despite concurrent edits.
-              JDC__COINBASE_REWARD_SCRIPT: rewardScript,
-            },
-          }
+  return sdk.Daemons.dynamic(effects, async ({ effects: context }) => {
+    const bitcoinStarted = await utils.Watchable.combine(
+      context,
+      [sdk.getStatus(context, { packageId: dependencyId })],
+      ([status]) => status?.started ?? null,
+    ).const()
+    const jdcSub = sdk.SubContainer.of(
+      context,
+      { imageId: 'sv2' },
+      data,
+      'jdc-sub',
+    )
+
+    return withTranslator(context)
+      .addHealthCheck('bitcoin', {
+        ready: {
+          display: i18n('Bitcoin'),
+          fn: () => bitcoinReady(effects, network),
         },
-      },
-      ready: {
-        display: i18n('Job Declaration Client'),
-        gracePeriod: 30_000,
-        fn: () =>
-          sdk.healthCheck.checkPortListening(effects, jdcPort, {
-            successMessage: i18n('The Job Declaration Client is ready'),
-            errorMessage: i18n('The Job Declaration Client is not ready'),
-          }),
-      },
-      requires: ['link-ipc-socket'],
-    })
-    .addDaemon('translator', {
-      ...translatorDaemon,
-      requires: ['jdc'],
-    })
+        requires: [],
+      })
+      .addOneshot('link-ipc-socket', {
+        subcontainer: jdcSub,
+        exec: {
+          command: [
+            'sh',
+            '-c',
+            `mkdir -p "$(dirname "${socketLink}")" && ln -sfn "${bitcoinSocket}" "${socketLink}"`,
+          ],
+          user: 'root',
+        },
+        // Rebind IPC even when a Bitcoin restart falls between health polls.
+        uses: bitcoinStarted,
+        requires: ['bitcoin'],
+      })
+      .addDaemon('jdc', {
+        subcontainer: jdcSub,
+        exec: {
+          fn: async (subcontainer, signal) => {
+            // A JD Client retry must bind Bitcoin's current IPC directory.
+            await subcontainer.mount(bitcoinIpc)
+            signal.throwIfAborted()
+            const socket = await stat(await subcontainer.subpath(bitcoinSocket))
+            if (!socket.isSocket()) {
+              throw new Error(
+                `Expected a Bitcoin IPC socket at ${bitcoinSocket}`,
+              )
+            }
+            return {
+              command: ['/app/jd_client_sv2', '-c', '/data/jdc.toml'] as const,
+              cwd: '/app',
+              env: {
+                ...jdcEnv(network, extranonceSize),
+                // A daemon launch must use the checked payout despite concurrent edits.
+                JDC__COINBASE_REWARD_SCRIPT: rewardScript,
+              },
+            }
+          },
+        },
+        ready: {
+          display: i18n('Job Declaration Client'),
+          gracePeriod: 30_000,
+          fn: () =>
+            sdk.healthCheck.checkPortListening(effects, jdcPort, {
+              successMessage: i18n('The Job Declaration Client is ready'),
+              errorMessage: i18n('The Job Declaration Client is not ready'),
+            }),
+        },
+        requires: ['link-ipc-socket'],
+      })
+  })
 })

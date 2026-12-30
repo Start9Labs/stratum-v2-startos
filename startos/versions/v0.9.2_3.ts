@@ -41,6 +41,7 @@ function legacyConfig(s: z.infer<typeof legacyShape>): Config | null {
           poolAddress: s.poolAddress,
           poolPort: s.poolPort,
           poolAuthorityPubkey: s.poolAuthorityPubkey,
+          removeIncompatibleFailovers: false,
         }
       : null
   const jd = s.coinbaseRewardAddress
