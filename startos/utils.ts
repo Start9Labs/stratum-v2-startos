@@ -22,13 +22,31 @@ export const isCompatibleUserIdentity = ({
   user_identity: string
 }) => printableAscii.test(user_identity)
 
+// The translator's config loader resolves upstream paths case-insensitively.
+const isTranslatorUpstreamAlias = (key: string) =>
+  key !== 'upstreams' && /^upstreams(?:$|\.|\[)/i.test(key)
+
+export function withoutTranslatorUpstreamAliases(
+  config: Record<string, unknown>,
+) {
+  return Object.fromEntries(
+    Object.entries(config).filter(([key]) => !isTranslatorUpstreamAlias(key)),
+  )
+}
+
 // Any other upstream in a sovereign mode would bypass the JD Client.
-export const isRoutedThroughJdc = (
-  upstreams: { address: string; port: number }[],
-) =>
-  upstreams.length === 1 &&
-  upstreams[0].address === jdcHost &&
-  upstreams[0].port === jdcPort
+export function isRoutedThroughJdc(config: {
+  upstreams: { address: string; port: number }[]
+  [key: string]: unknown
+}) {
+  const { upstreams } = config
+  return (
+    !Object.keys(config).some(isTranslatorUpstreamAlias) &&
+    upstreams.length === 1 &&
+    upstreams[0].address === jdcHost &&
+    upstreams[0].port === jdcPort
+  )
+}
 
 export function rewardAddressFromScript(script: string | undefined) {
   const match = script?.match(
@@ -44,12 +62,12 @@ export const tomlNumber = z.union([z.number(), z.bigint().transform(Number)])
 export async function readWatchedToml<A>(
   file: FileHelper<A>,
   effects: T.Effects,
-): Promise<A | null> {
+): Promise<{ source: string; config: A } | null> {
   const value = await FileHelper.string(file.path)
     .read(
       (raw) => {
         try {
-          return file.validate(file.readData(raw))
+          return { source: raw, config: file.validate(file.readData(raw)) }
         } catch (error) {
           if (!(error instanceof TOML.TomlError)) throw error
           console.warn(
@@ -59,7 +77,9 @@ export async function readWatchedToml<A>(
         }
       },
       (previous, next) =>
-        next instanceof TOML.TomlError || utils.deepEqual(previous, next),
+        next instanceof TOML.TomlError ||
+        (!(previous instanceof TOML.TomlError) &&
+          utils.deepEqual(previous?.config, next?.config)),
     )
     .const(effects)
   if (value instanceof TOML.TomlError) throw value

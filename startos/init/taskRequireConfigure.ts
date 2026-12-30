@@ -12,18 +12,9 @@ import {
 
 export const requireConfigureReplayId = 'require-configure'
 
-export const taskRequireConfigure = sdk.setupOnInit(async (effects, kind) => {
-  if (kind === 'install') {
-    await sdk.action.createOwnTask(effects, configure, 'critical', {
-      replayId: requireConfigureReplayId,
-      reason: i18n(
-        'Choose a mining mode and connection details before starting.',
-      ),
-    })
-    return
-  }
+async function savedConfigurationProblem() {
   const mode = await storeJson.read((store) => store.mode).once()
-  if (!mode) return
+  if (!mode) return null
 
   const translator = await translatorToml
     .read()
@@ -39,22 +30,26 @@ export const taskRequireConfigure = sdk.setupOnInit(async (effects, kind) => {
     ...(jdc?.upstreams ?? []),
   ]
   if (!upstreams.every(isCompatibleUserIdentity)) {
-    await sdk.action.createOwnTask(effects, configure, 'critical', {
-      replayId: requireConfigureReplayId,
-      reason: i18n(
-        'Every saved pool username must use printable ASCII. In Configure, update the main username or remove incompatible failover pools.',
-      ),
-    })
-  } else if (
-    mode !== 'pool' &&
-    translator &&
-    !isRoutedThroughJdc(translator.upstreams)
-  ) {
-    await sdk.action.createOwnTask(effects, configure, 'critical', {
-      replayId: requireConfigureReplayId,
-      reason: i18n(
-        'Run Configure to route sovereign mining through the local JD Client.',
-      ),
-    })
+    return i18n(
+      'Every saved pool username must use printable ASCII. In Configure, update the main username or remove incompatible failover pools.',
+    )
   }
+  if (mode !== 'pool' && translator && !isRoutedThroughJdc(translator)) {
+    return i18n(
+      'Run Configure to route sovereign mining through the local JD Client.',
+    )
+  }
+  return null
+}
+
+export const taskRequireConfigure = sdk.setupOnInit(async (effects, kind) => {
+  const reason =
+    kind === 'install'
+      ? i18n('Choose a mining mode and connection details before starting.')
+      : await savedConfigurationProblem()
+  if (reason === null) return
+  await sdk.action.createOwnTask(effects, configure, 'critical', {
+    replayId: requireConfigureReplayId,
+    reason,
+  })
 })

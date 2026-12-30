@@ -74,13 +74,12 @@ async function bitcoinReady(effects: T.Effects, network: BitcoinNetwork) {
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info('Starting Stratum V2!')
 
-  // The apps read their own TOMLs from /data; reading them here restarts the
-  // daemons whenever Configure (or anything else) changes them.
   const mode = await storeJson.read((s) => s.mode).const(effects)
-  const translator = await readWatchedToml(translatorToml, effects)
-  if (!mode || !translator?.upstreams.length) {
+  const translatorSnapshot = await readWatchedToml(translatorToml, effects)
+  if (!mode || !translatorSnapshot?.config.upstreams.length) {
     throw new Error('Stratum V2 is not configured — run the Configure action.')
   }
+  const { config: translator, source: translatorSource } = translatorSnapshot
 
   const data = sdk.Mounts.of().mountVolume({
     volume: sdk.volumes.main,
@@ -100,13 +99,17 @@ export const main = sdk.setupMain(async ({ effects }) => {
         'translator-sub',
       ),
       exec: {
-        command: [
-          '/app/translator_sv2',
-          '-c',
-          '/data/translator.toml',
-        ] as const,
-        cwd: '/app',
-        env: translatorEnv,
+        fn: async (subcontainer, signal) => {
+          // Launch with the same upstreams the route check saw.
+          const config = '/tmp/translator.toml'
+          await subcontainer.writeFile(config, translatorSource, { signal })
+          signal.throwIfAborted()
+          return {
+            command: ['/app/translator_sv2', '-c', config] as const,
+            cwd: '/app',
+            env: translatorEnv,
+          }
+        },
       },
       ready: {
         display: i18n('Stratum Server'),
@@ -123,7 +126,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   if (mode === 'pool') return withTranslator(effects)
 
-  if (!isRoutedThroughJdc(translator.upstreams)) {
+  if (!isRoutedThroughJdc(translator)) {
     throw new Error(
       i18n(
         'Run Configure to route sovereign mining through the local JD Client.',
@@ -131,7 +134,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     )
   }
 
-  const jdc = await readWatchedToml(jdcToml, effects)
+  const jdc = (await readWatchedToml(jdcToml, effects))?.config
   const rewardScript = jdc?.coinbase_reward_script
   if (!rewardScript) {
     throw new Error('Stratum V2 is not configured — run the Configure action.')

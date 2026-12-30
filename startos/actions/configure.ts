@@ -22,6 +22,7 @@ import {
   printableAsciiCharacter,
   rewardAddressFromScript,
   withoutLegacyJdcCredentials,
+  withoutTranslatorUpstreamAliases,
 } from '../utils'
 
 const { InputSpec, Value, Variants } = sdk
@@ -324,8 +325,12 @@ export function configuredTranslator(
           authority_pubkey: jdcAuthorityPublicKey,
         }
   const upstreams = current?.upstreams ?? []
+  const saved =
+    c.selection === 'pool' || !current
+      ? current
+      : withoutTranslatorUpstreamAliases(current)
   return translatorToml.validate({
-    ...current,
+    ...saved,
     downstream_extranonce2_size: Math.trunc(input.extranonce2Size),
     aggregate_channels: input.aggregateChannels,
     downstream_difficulty_config: {
